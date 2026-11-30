@@ -5,7 +5,7 @@ import MaintenanceBadges from '@/components/shared/MaintenanceBadges';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ArrowLeft, User, Bike, MessageCircle, FileText, ClipboardList, DollarSign, AlertTriangle, ShieldAlert, IdCard, Pencil, Loader2, CheckCircle2, Camera } from 'lucide-react';
+import { ArrowLeft, User, Bike, FileText, ClipboardList, DollarSign, AlertTriangle, ShieldAlert, IdCard, Pencil, Loader2, CheckCircle2, Camera } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { supabase } from '@/lib/supabase';
@@ -41,6 +41,7 @@ import PreparacaoProcessoDialog from '@/components/preparacao/PreparacaoProcesso
 import PosCompraProcessoDialog from '@/components/pos-compra/PosCompraProcessoDialog';
 import PosCompraFinanceiroDialog from '@/components/pos-compra/PosCompraFinanceiroDialog';
 import { lerTextoDocumento } from '@/lib/ocrDocumento';
+import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface Props {
   item: any;
@@ -431,14 +432,7 @@ const AvaliacaoProcessDetail: React.FC<Props> = ({ item, entityType, statusColum
                 {atendimento?.cliente?.telefone && (
                   <div>
                     <span className="text-xs text-muted-foreground">Telefone</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-medium">{formatPhone(atendimento.cliente.telefone)}</span>
-                      {whatsappUrl && (
-                        <button onClick={() => window.open(whatsappUrl, '_blank')} className="text-green-600 hover:text-green-700 transition-colors" title="Abrir WhatsApp">
-                          <MessageCircle className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
+                    <TelefoneWhatsApp telefone={atendimento.cliente.telefone} />
                   </div>
                 )}
                 <InfoItem label="Loja" value={atendimento?.loja} />

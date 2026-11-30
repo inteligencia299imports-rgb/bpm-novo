@@ -5,7 +5,7 @@ import { getTipoAquisicaoLabel } from '@/lib/tipoAquisicao';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ArrowLeft, User, Phone, MapPin, Bike, DollarSign, Store, MessageCircle, Tag, Eye, ClipboardList, Clock, AlertTriangle, ShieldAlert, FileText, Camera, Truck, CalendarIcon, CheckCircle2, Loader2, ThumbsUp, ThumbsDown, RotateCw, Search } from 'lucide-react';
+import { ArrowLeft, User, MapPin, Bike, DollarSign, Store, Tag, Eye, ClipboardList, Clock, AlertTriangle, ShieldAlert, FileText, Camera, Truck, CalendarIcon, CheckCircle2, Loader2, ThumbsUp, ThumbsDown, RotateCw, Search } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/contexts/AuthContext';
 import { podeAprovarVenda, vendaLiberada, vendaAprovada, vendaRecusada } from '@/lib/aprovacaoVenda';
@@ -42,6 +42,7 @@ import { conferirDocVeiculo, removerDocDoStorage, substituirAtpv } from '@/lib/d
 import { MARCA_MODELO_SELECT, flattenMarcaModelo, flattenMarcaModeloList } from '@/lib/marcaModelo';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
 import { pendenciasVeicProd } from '@/lib/veicProd';
+import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface Props {
   item: any;
@@ -708,14 +709,7 @@ const PosVendaDetail: React.FC<Props> = ({ item, onClose, statusColumns, statusF
                 <InfoItem label="Nome" value={displayName} />
                 <div className="flex flex-col gap-0.5">
                   <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Telefone</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-semibold">{formatPhone(displayPhone)}</span>
-                    {whatsappUrl && (
-                      <button onClick={() => window.open(whatsappUrl, '_blank')} className="text-green-600 hover:text-green-700 transition-colors" title="Abrir WhatsApp">
-                        <MessageCircle className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+                  <TelefoneWhatsApp telefone={displayPhone} className="font-semibold" />
                 </div>
                 {!isIntermParte2 && <InfoItem label="Sexo" value={rotuloSexo(displayClient.cliente?.sexo)} />}
                 {!isIntermParte2 && <InfoItem label="Data de Nascimento" value={formatDataNascimento((displayClient.cliente as any)?.data_nascimento)} />}

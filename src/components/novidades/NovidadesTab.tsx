@@ -14,6 +14,7 @@ import CidadeFilter, { matchesCidade, type CidadeFilterValue } from '@/component
 import { ESTOQUE_MOTO_SELECT, mapEstoqueMoto, fetchLojaMap } from '@/lib/estoqueMoto';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
 import { firstLastName } from '@/lib/utils';
+import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface EstoqueItem {
   id: string;
@@ -277,10 +278,7 @@ const NovidadesTab: React.FC<NovidadesTabProps> = ({ onNavigateToShowroom }) => 
 
                       {/* Phone + Date */}
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Phone className="h-3 w-3" />
-                          {formatPhone(cli.telefone)}
-                        </span>
+                        <TelefoneWhatsApp telefone={cli.telefone} className="text-xs font-normal text-muted-foreground" />
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3" />
                           {format(new Date(cli.created_at), "dd/MM HH:mm", { locale: ptBR })}

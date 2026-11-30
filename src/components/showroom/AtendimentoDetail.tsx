@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { ArrowLeft, ArrowRight, Edit, Phone, MapPin, Tag, User, Thermometer, Store, Calendar as CalendarIcon, Bike, FileText, Camera, Send, Sparkles, DollarSign, XCircle, Clock, Eye, Search, CheckCircle2, Loader2, Pencil, Truck, RotateCw, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Edit, MapPin, Tag, User, Thermometer, Store, Calendar as CalendarIcon, Bike, FileText, Camera, Send, Sparkles, DollarSign, XCircle, Clock, Eye, Search, CheckCircle2, Loader2, Pencil, Truck, RotateCw, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import WhatsAppIcon from '@/components/shared/WhatsAppIcon';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -49,6 +49,7 @@ import ClienteEditDialog from '@/components/shared/ClienteEditDialog';
 import { useNfeEmitida } from '@/hooks/useNfeEmitida';
 import { vendaLiberada } from '@/lib/aprovacaoVenda';
 import { lerTextoDocumento } from '@/lib/ocrDocumento';
+import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface Props {
   atendimento: Atendimento;
@@ -982,16 +983,7 @@ const AtendimentoDetail: React.FC<Props> = ({ atendimento, onClose, onEdit, onDe
                 <InfoItem label="Nome" value={atendimento.cliente ? formatNomeCliente(atendimento.cliente.nome_razao_social, atendimento.cliente.tipo_pessoa, atendimento.cliente.cpf_cnpj) : undefined} />
                 <div>
                   <span className="text-xs text-muted-foreground">Telefone</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-medium">{atendimento.cliente?.telefone ? formatPhone(atendimento.cliente.telefone) : '-'}</span>
-                    <button
-                      onClick={() => window.open(whatsappUrl, '_blank')}
-                      className="text-green-600 hover:text-green-700 transition-colors"
-                      title="Abrir WhatsApp"
-                    >
-                      <WhatsAppIcon className="h-4 w-4" />
-                    </button>
-                  </div>
+                  <TelefoneWhatsApp telefone={atendimento.cliente?.telefone} />
                 </div>
                 <InfoItem label="Sexo" value={rotuloSexo(atendimento.cliente?.sexo)} />
                 <InfoItem label="Data de Nascimento" value={formatDataNascimento((atendimento.cliente as any)?.data_nascimento)} />
