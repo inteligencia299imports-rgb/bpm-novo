@@ -988,7 +988,9 @@ const ContratoDialog: React.FC<Props> = ({
       // Valor pago pela loja: vale para "Loja" (paga tudo) e "Ambos" (paga a parte dela).
       ipva_valor: (ipvaTipo === 'loja' || ipvaTipo === 'ambos') && ipvaValor?.trim() ? parseCurrencyInput(ipvaValor) : null,
       transferencia_tipo: transferenciaTipo || null,
-      transferencia_valor: transferenciaTipo === 'cliente' ? parseCurrencyInput(transferenciaValor) || null : null,
+      // R$ 0,00 é valor válido (ex.: repasse) — antes o `|| null` gravava vazio e o
+      // campo obrigatório voltava em branco a cada abertura (2026-11-30).
+      transferencia_valor: transferenciaTipo === 'cliente' && transferenciaValor.trim() ? parseCurrencyInput(transferenciaValor) : null,
       valor_quitacao: valorQuitacao?.trim() ? parseCurrencyInput(valorQuitacao) : null,
       valor_fechamento: parseCurrencyInput(valorFechamento) || null,
       observacoes_internas: obsInternas || null,

@@ -10,7 +10,7 @@ import { Loader2, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { SEXOS, UFS } from '@/types/crm';
-import { formatPersonName, formatPersonNameInput } from '@/lib/utils';
+import { formatNomeCliente, formatPersonNameInput } from '@/lib/utils';
 import { processarCnhAnexada, upsertCnhDoc, docIdentificacaoLabel, docIdentificacaoTipo, docIdentificacaoBucket } from '@/lib/cnhAnexo';
 import DocumentUpload from '@/components/showroom/DocumentUpload';
 
@@ -75,7 +75,7 @@ const ClienteEditDialog: React.FC<Props> = ({ clienteId, open, onOpenChange, onS
       ]);
       const pjCliente = (cliente?.cpf_cnpj || '').replace(/\D/g, '').length > 11 || cliente?.tipo_pessoa === 'juridica';
       const docIdent = ((docs as any[]) || []).find((d) => d.tipo_documento === (pjCliente ? 'cartao_cnpj' : 'cnh')) || null;
-      setNome(cliente ? formatPersonName(cliente.nome_razao_social || '') : '');
+      setNome(cliente ? formatNomeCliente(cliente.nome_razao_social, pjCliente ? 'juridica' : 'fisica') : '');
       setTelefone(cliente?.telefone ? formatPhone(cliente.telefone.replace(/\D/g, '')) : '');
       setSexo(rotuloSexo(cliente?.sexo) ?? '');
       setTipoPessoa(pjCliente ? 'juridica' : 'fisica');
@@ -131,7 +131,7 @@ const ClienteEditDialog: React.FC<Props> = ({ clienteId, open, onOpenChange, onS
     const cpfDigits = cpfCnpj.replace(/\D/g, '');
     const ehPJ = tipoPessoa === 'juridica' || cpfDigits.length > 11;
     const { error: clienteError } = await supabase.from('clientes_fornecedores').update({
-      nome_razao_social: formatPersonName(nome),
+      nome_razao_social: formatNomeCliente(nome, ehPJ ? 'juridica' : 'fisica'),
       sexo: ehPJ ? null : sexoParaGravar(sexo),
       email: email.trim().toLowerCase() || null,
       ...(cpfBloqueado ? {} : {
@@ -222,7 +222,7 @@ const ClienteEditDialog: React.FC<Props> = ({ clienteId, open, onOpenChange, onS
           <div className="grid grid-cols-2 gap-3 pt-2">
             <div className="col-span-2">
               <Label>Nome / Razão Social <span className="text-destructive">*</span></Label>
-              <Input value={nome} onChange={e => setNome(formatPersonNameInput(e.target.value))} />
+              <Input value={nome} onChange={e => setNome(tipoPessoa === 'juridica' ? e.target.value.toUpperCase() : formatPersonNameInput(e.target.value))} />
             </div>
             <div>
               <Label>Telefone</Label>

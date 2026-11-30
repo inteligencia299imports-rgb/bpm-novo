@@ -27,7 +27,7 @@ import PlacaInput from '@/components/shared/PlacaInput';
 import { removerCrlvDoStorage } from '@/lib/crlvAnexo';
 import { conferirDocVeiculo, removerDocDoStorage, substituirAtpv } from '@/lib/docVeiculoAnexo';
 import { normalizeChassi, normalizeRenavam, normalizePlaca, validateChassi, validateRenavam } from '@/lib/veiculoValidators';
-import { formatPersonName, firstLastName } from '@/lib/utils';
+import { formatNomeCliente, firstLastName } from '@/lib/utils';
 import { useMarcasModelos } from '@/hooks/useMarcasModelos';
 import { useNfeEmitida } from '@/hooks/useNfeEmitida';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -427,7 +427,7 @@ const AvaliacaoProcessDetail: React.FC<Props> = ({ item, entityType, statusColum
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 gap-4">
-                <InfoItem label="Nome" value={formatPersonName(atendimento?.cliente?.nome_razao_social || '')} />
+                <InfoItem label="Nome" value={formatNomeCliente(atendimento?.cliente?.nome_razao_social, atendimento?.cliente?.tipo_pessoa, atendimento?.cliente?.cpf_cnpj)} />
                 {atendimento?.cliente?.telefone && (
                   <div>
                     <span className="text-xs text-muted-foreground">Telefone</span>

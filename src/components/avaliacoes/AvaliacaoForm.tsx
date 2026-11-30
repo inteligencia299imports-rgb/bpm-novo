@@ -28,7 +28,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ArrowLeft, Save, Loader2, User, Store, Tag, DollarSign, Camera, MessageCircle, CheckCircle, XCircle, Clock, Search, CheckCircle2, FileText, ArrowLeftRight, ShieldCheck, Handshake, Repeat, Pencil, RotateCw, AlertTriangle, ClipboardList, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { ANOS_MOTO, CORES_MOTO, CATEGORIAS_MOTO } from '@/types/crm';
-import { formatPersonName, firstLastName, formatDataNascimento } from '@/lib/utils';
+import { formatNomeCliente, firstLastName, formatDataNascimento } from '@/lib/utils';
 import { MARCA_MODELO_SELECT, flattenMarcaModelo } from '@/lib/marcaModelo';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
 import DocumentUpload from '@/components/showroom/DocumentUpload';
@@ -1392,7 +1392,7 @@ const AvaliacaoForm: React.FC<Props> = ({ avaliacaoId, onClose, context = 'avali
           </Button>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-bold truncate">{formatPersonName(at?.cliente?.nome_razao_social || '')}</h1>
+              <h1 className="text-lg sm:text-xl font-bold truncate">{formatNomeCliente(at?.cliente?.nome_razao_social, at?.cliente?.tipo_pessoa, at?.cliente?.cpf_cnpj)}</h1>
               {sit && <Badge className={`${sit.color} text-[10px] shrink-0`}>{sit.label}</Badge>}
               {avaliacao?.tipo_aquisicao && (
                 <Badge variant="outline" className={`text-[10px] shrink-0 ${getTipoAquisicaoBadgeClass(avaliacao.tipo_aquisicao)}`}>
@@ -1505,7 +1505,7 @@ const AvaliacaoForm: React.FC<Props> = ({ avaliacaoId, onClose, context = 'avali
             </CardHeader>
             <CardContent className="flex-1 flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-4">
-                <InfoItem label="Nome" value={formatPersonName(at?.cliente?.nome_razao_social || '')} />
+                <InfoItem label="Nome" value={formatNomeCliente(at?.cliente?.nome_razao_social, at?.cliente?.tipo_pessoa, at?.cliente?.cpf_cnpj)} />
                 <div>
                   <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Telefone</span>
                   <div className="flex items-center gap-1.5">

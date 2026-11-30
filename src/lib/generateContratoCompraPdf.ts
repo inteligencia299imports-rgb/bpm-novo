@@ -199,7 +199,8 @@ export async function generateContratoCompraPdf(data: ContratoCompraPdfData, mod
   const papelCliente = venda ? 'RECEBEDORA' : 'REPASSADORA';
   const papelEmpresa = venda ? 'REPASSADORA' : 'RECEBEDORA';
   const override = getCidadeOverride(data.empresa?.cnpj, data.loja);
-  const empresaNome = data.empresa?.razaoSocial || override?.empresaNome || data.empresa?.nome || 'MMATOS COMERCIO DE VEÍCULOS E PECAS LTDA';
+  // Pessoa jurídica sempre em maiúsculas (pedido do usuário, 2026-11-30).
+  const empresaNome = (data.empresa?.razaoSocial || override?.empresaNome || data.empresa?.nome || 'MMATOS COMERCIO DE VEÍCULOS E PECAS LTDA').toUpperCase();
   const cnpj = data.empresa?.cnpj || override?.cnpj || '21.194.795/0001-96';
   const enderecoSede = data.empresa?.endereco || override?.enderecoSede || 'Setor SCIA Quadra 15 Conjunto 3 loja, n.º 06 bairro Zona Industrial(Guará), Brasília–DF';
   const cidadeAssinatura = override?.cidadeAssinatura || data.empresa?.uf || 'Brasília';
