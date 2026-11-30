@@ -17,8 +17,9 @@ interface PlacaDialogProps {
 
 /**
  * Placa de moto 0km test-ride (estoque_motos_novas.placa). A test-ride pode
- * ser emplacada; o menu do Estoque só oferece a opção enquanto a moto não
- * tiver NF-e de venda emitida em produção. Vazio = remove a placa.
+ * ser emplacada, e a placa pode ser alterada mesmo com a moto vendida ou com
+ * sinal, inclusive com NF-e de venda emitida (pedido do usuário, 2026-11-30).
+ * Vazio = remove a placa.
  */
 const PlacaDialog: React.FC<PlacaDialogProps> = ({ open, onOpenChange, estoqueItem, onSuccess }) => {
   const [placa, setPlaca] = useState('');

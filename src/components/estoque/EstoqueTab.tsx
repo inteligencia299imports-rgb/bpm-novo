@@ -491,8 +491,9 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
       });
     };
 
-    // Placa: só 0km test-ride (pode ser emplacada). Quem chama já garante que
-    // não há NF-e de venda emitida em produção.
+    // Placa: só 0km test-ride (pode ser emplacada). Liberada também com a moto
+    // vendida/com sinal, mesmo após a NF-e de venda (pedido do usuário,
+    // 2026-11-30: a TQV5D89 foi vendida sem placa e não aparecia na busca).
     const addPlacaOption = () => {
       if (item.tipo !== '0km' || item.tipo_unidade !== 'test_ride') return;
       options.push({
@@ -545,7 +546,6 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
             icon: <DollarSign className="h-4 w-4" />,
             action: () => setPrecoItem(item),
           });
-          addPlacaOption();
           options.push({
             label: 'Transferir',
             icon: <ArrowRightLeft className="h-4 w-4" />,
@@ -575,6 +575,7 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
             action: () => setTransferenciaItem(item),
           });
         }
+        addPlacaOption();
         return options;
       }
     }
