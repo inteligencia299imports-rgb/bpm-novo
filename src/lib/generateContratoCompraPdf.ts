@@ -42,6 +42,10 @@ interface ContratoCompraPdfData {
    *  Pagamento no lugar do contrato de compra — mesmos dados e assinaturas, outras cláusulas
    *  (pedido do usuário, 2026-11-24). */
   repasse?: boolean;
+  /** Venda de moto de repasse (pedido do usuário, 2026-11-30): o mesmo Contrato de Repasse,
+   *  com as partes invertidas — a empresa é a REPASSADORA e o cliente final a RECEBEDORA.
+   *  `repasseCliente` é o valor do repasse (total da venda) e `formasPagamento` as da venda. */
+  repasseVenda?: boolean;
   renavam?: string | null;
   /** Formas de pagamento do repasse ao cliente (formas_pagamento_contrato) — Cláusula 3.2 do repasse. */
   formasPagamento?: FormaPagamentoContrato[];
@@ -189,6 +193,11 @@ const getCidadeOverride = (cnpj?: string | null, loja?: string | null): CidadeOv
 };
 
 export async function generateContratoCompraPdf(data: ContratoCompraPdfData, modo: 'download' | 'view' = 'download'): Promise<void> {
+  const venda = !!data.repasseVenda;
+  const repasse = !!data.repasse || venda;
+  // Papel do cliente / da empresa no contrato de repasse (invertidos na venda).
+  const papelCliente = venda ? 'RECEBEDORA' : 'REPASSADORA';
+  const papelEmpresa = venda ? 'REPASSADORA' : 'RECEBEDORA';
   const override = getCidadeOverride(data.empresa?.cnpj, data.loja);
   const empresaNome = data.empresa?.razaoSocial || override?.empresaNome || data.empresa?.nome || 'MMATOS COMERCIO DE VEÍCULOS E PECAS LTDA';
   const cnpj = data.empresa?.cnpj || override?.cnpj || '21.194.795/0001-96';
@@ -257,11 +266,11 @@ export async function generateContratoCompraPdf(data: ContratoCompraPdfData, mod
   // Title
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.text(data.repasse ? 'CONTRATO DE REPASSE COM OBRIGAÇÃO DE PAGAMENTO' : 'CONTRATO DE COMPRA', pageWidth / 2, y, { align: 'center' });
+  doc.text(repasse ? 'CONTRATO DE REPASSE COM OBRIGAÇÃO DE PAGAMENTO' : 'CONTRATO DE COMPRA', pageWidth / 2, y, { align: 'center' });
   y += 8;
 
-  // VENDEDOR (no repasse: REPASSADORA)
-  sectionHeader(data.repasse ? 'REPASSADORA' : 'VENDEDOR');
+  // Cliente — VENDEDOR (compra), REPASSADORA (compra de repasse) ou RECEBEDORA (venda de repasse)
+  sectionHeader(repasse ? papelCliente : 'VENDEDOR');
   setNormal();
   doc.text(`Nome: ${data.nomeCliente}`, marginLeft, y); y += lineHeight;
   doc.text(`Telefone: ${data.telefone}`, marginLeft, y); y += lineHeight;
@@ -283,10 +292,14 @@ export async function generateContratoCompraPdf(data: ContratoCompraPdfData, mod
       y += lineHeight;
     }
   }
-  doc.text(`Valor de Quitação: ${data.valorQuitacao}`, marginLeft, y); y += lineHeight;
-  doc.text(`Abatimentos (Custos+Despesas): ${data.abatimentos}`, marginLeft, y); y += lineHeight;
-  doc.text(`Valor de Fechamento: ${data.valorFechamento}`, marginLeft, y); y += lineHeight;
-  doc.text(`Repasse ao Cliente: ${data.repasseCliente}`, marginLeft, y); y += lineHeight + sectionGap;
+  if (venda) {
+    doc.text(`Valor do Repasse: ${data.repasseCliente}`, marginLeft, y); y += lineHeight + sectionGap;
+  } else {
+    doc.text(`Valor de Quitação: ${data.valorQuitacao}`, marginLeft, y); y += lineHeight;
+    doc.text(`Abatimentos (Custos+Despesas): ${data.abatimentos}`, marginLeft, y); y += lineHeight;
+    doc.text(`Valor de Fechamento: ${data.valorFechamento}`, marginLeft, y); y += lineHeight;
+    doc.text(`Repasse ao Cliente: ${data.repasseCliente}`, marginLeft, y); y += lineHeight + sectionGap;
+  }
 
   // OBSERVAÇÕES
   if (data.observacoes) {
@@ -341,14 +354,15 @@ export async function generateContratoCompraPdf(data: ContratoCompraPdfData, mod
     y += sectionGap;
   };
 
-  if (data.repasse) {
+  if (repasse) {
     // ===== Contrato de Repasse com Obrigação de Pagamento (moto de repasse) =====
-    sectionHeader('RECEBEDORA');
+    const rotuloCliente = venda ? 'Recebedora' : 'Repassadora';
+    sectionHeader(papelEmpresa);
     paragrafo(`${empresaNome}, pessoa jurídica de direito privado, inscrita no CNPJ: ${cnpj}, com sede em ${enderecoSede}, neste ato representada na forma de seus atos constitutivos.`);
 
     setNormal();
-    doc.text('Repassadora:', marginLeft, y); y += lineHeight;
-    paragrafo('Citada neste documento no campo "Repassadora", e assina o campo "Assinatura do cliente" ao final deste documento.');
+    doc.text(`${rotuloCliente}:`, marginLeft, y); y += lineHeight;
+    paragrafo(`Citada neste documento no campo "${rotuloCliente}", e assina o campo "Assinatura do cliente" ao final deste documento.`);
 
     paragrafo('Ambas conjuntamente referidas como "Partes", têm justo e contratado o presente Contrato de Repasse com Obrigação de Pagamento, que será regido pelas seguintes cláusulas e condições:');
 
@@ -378,8 +392,13 @@ export async function generateContratoCompraPdf(data: ContratoCompraPdfData, mod
     } else {
       paragrafo('3.2. A RECEBEDORA se compromete a efetuar o pagamento do valor total do repasse nas condições comerciais descritas no campo observações deste documento.');
     }
-    paragrafo('3.3. Os pagamentos serão realizados para a conta bancária indicada pela REPASSADORA, abaixo. A RECEBEDORA concorda em incluir o número de referência fornecido pela REPASSADORA em cada pagamento para facilitar a identificação.');
-    blocoDadosBancarios('Dados bancários da REPASSADORA:');
+    if (venda) {
+      // Venda: a REPASSADORA é a empresa — os dados de pagamento vêm nas formas acima.
+      paragrafo('3.3. Os pagamentos serão realizados conforme as formas de pagamento acima, nas contas indicadas pela REPASSADORA. A RECEBEDORA concorda em incluir o número de referência fornecido pela REPASSADORA em cada pagamento para facilitar a identificação.');
+    } else {
+      paragrafo('3.3. Os pagamentos serão realizados para a conta bancária indicada pela REPASSADORA, abaixo. A RECEBEDORA concorda em incluir o número de referência fornecido pela REPASSADORA em cada pagamento para facilitar a identificação.');
+      blocoDadosBancarios('Dados bancários da REPASSADORA:');
+    }
     paragrafo('3.4. A REPASSADORA se reserva o direito de suspender temporariamente ou rescindir o repasse em caso de atrasos reiterados nos pagamentos, mediante notificação prévia por escrito à RECEBEDORA.');
     paragrafo('3.5. A RECEBEDORA reconhece que a obrigação de pagamento conforme os termos deste contrato é irrevogável e independente de qualquer eventual contestação ou reclamação que possa surgir em relação ao objeto do repasse.');
 
@@ -524,7 +543,7 @@ export async function generateContratoCompraPdf(data: ContratoCompraPdfData, mod
   doc.text(`${cidadeAssinatura}, ${data.dataContrato}`, pageWidth / 2, y, { align: 'center' });
   setNormal();
 
-  const fileName = `${data.repasse ? 'REPASSE' : 'COMPRA'}_${data.nomeCliente.replace(/\s+/g, '_').toUpperCase()}.pdf`;
+  const fileName = `${venda ? 'REPASSE_VENDA' : repasse ? 'REPASSE' : 'COMPRA'}_${data.nomeCliente.replace(/\s+/g, '_').toUpperCase()}.pdf`;
   if (modo === 'view') {
     window.open(URL.createObjectURL(doc.output('blob')), '_blank');
   } else {

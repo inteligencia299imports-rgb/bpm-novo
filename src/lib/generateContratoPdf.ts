@@ -172,6 +172,12 @@ function getTemplateType(loja: string, empresaMotoInteresse: string | null): Tem
   return 'fag';
 }
 
+/** Empresa VENDEDORA do contrato de venda (mesma regra de loja/empresa do PDF de venda). */
+export function empresaContratoVenda(loja: string, empresaMotoInteresse: string | null) {
+  const t = TEMPLATES[getTemplateType(loja, empresaMotoInteresse)];
+  return { razaoSocial: t.empresaNome, cnpj: t.cnpj, endereco: t.endereco };
+}
+
 async function loadImage(path: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
