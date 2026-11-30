@@ -911,6 +911,20 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
                                 <span className="text-foreground">{(parseInt(String(item.km).replace(/\D/g, ''), 10) || 0).toLocaleString('pt-BR')}</span>
                               </>
                             )}
+                            {/* Quitação do financiamento da moto (paga pela loja ao banco), quando houver. */}
+                            {item.tipo !== '0km' && item.avaliacao_id && Number(item.valor_quitacao || 0) > 0 && (
+                              <>
+                                <span className="text-muted-foreground">Quitação</span>
+                                <span className="text-foreground">
+                                  {formatCurrency(item.valor_quitacao)}
+                                  {quitacaoPaga && (
+                                    quitacaoPaga.has(item.avaliacao_id)
+                                      ? <span className="ml-1.5 text-emerald-600 font-medium">· Paga</span>
+                                      : <span className="ml-1.5 text-destructive font-medium">· Em aberto</span>
+                                  )}
+                                </span>
+                              </>
+                            )}
                             <span className="text-muted-foreground">Tipo</span>
                             <span className="text-foreground capitalize">
                               {(() => {
