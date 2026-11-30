@@ -17,6 +17,9 @@ const MAX_TEXTO_ENTRADA = 4000;
 const MAX_ARQUIVO_BYTES = 10 * 1024 * 1024;
 const HISTORICO_MSGS = 12;
 const HISTORICO_HORAS = 6;
+// Mensagens seguidas são respondidas de uma vez (pedido do usuário, 2026-11-30): cada mensagem
+// espera esta janela; se outra chegar nesse meio-tempo, a mais recente responde por todas.
+const JANELA_AGRUPAR_MS = 10_000;
 
 /** DDD + 8 últimos dígitos (mesma chave do robô de NPS: com ou sem o 9). */
 function chaveDoJid(jid: unknown): string | null {
@@ -63,7 +66,7 @@ Deno.serve(async (req) => {
 
   // Registro já na chegada; mensagem repetida (reenvio do webhook) para aqui.
   const { data: log, error: dup } = await db.from('agente_dados_log')
-    .insert({ msg_id: msgId, chave_telefone: chave, nome: usuario.nome, tipo_entrada: tipo || 'texto' })
+    .insert({ msg_id: msgId, chave_telefone: chave, nome: usuario.nome, tipo_entrada: tipo || 'texto', estado: 'pendente' })
     .select('id').single();
   if (dup || !log) return ok();
 
@@ -72,6 +75,11 @@ Deno.serve(async (req) => {
     const inicio = Date.now();
     let pergunta = '';
     let audioSeg = 0;
+    let loteIds: number[] = [log.id];
+    // Mensagem que não vira pergunta (áudio longo, formato não suportado...): sai da fila.
+    const descartar = async () => {
+      await db.from('agente_dados_log').update({ estado: 'descartada' }).eq('id', log.id);
+    };
     try {
       // ---------- entrada: texto, botão, áudio, imagem, documento
       const entrada: Anthropic.ContentBlockParam[] = [];
@@ -100,16 +108,16 @@ Deno.serve(async (req) => {
         if (seg > MAX_AUDIO_SEG) {
           await conversa.texto('Para áudios, o limite é de 2 minutos. Poderia enviar um áudio mais curto ou escrever a pergunta?');
           await db.from('agente_dados_log').update({ pergunta: `[áudio de ${seg}s]`, erro: 'áudio acima de 2 min' }).eq('id', log.id);
-          return;
+          await descartar(); return;
         }
         audioSeg = seg;
         const t = msgId ? await transcrever(msgId) : null;
-        if (!t) { await conversa.texto('Não consegui entender o áudio. Poderia repetir ou escrever a pergunta?'); return; }
+        if (!t) { await conversa.texto('Não consegui entender o áudio. Poderia repetir ou escrever a pergunta?'); await descartar(); return; }
         pergunta = `[áudio] ${t}`;
         entrada.push({ type: 'text', text: t.slice(0, MAX_TEXTO_ENTRADA) });
       } else if (/image/i.test(tipo) && msgId) {
         const { bytes, mimetype } = await baixarMidia(msgId);
-        if (bytes.length > MAX_ARQUIVO_BYTES) { await conversa.texto('A imagem é grande demais para análise (limite de 10 MB).'); return; }
+        if (bytes.length > MAX_ARQUIVO_BYTES) { await conversa.texto('A imagem é grande demais para análise (limite de 10 MB).'); await descartar(); return; }
         const tipoImg = /png|gif|webp/.test(mimetype) ? mimetype : 'image/jpeg';
         entrada.push({ type: 'image', source: { type: 'base64', media_type: tipoImg as any, data: base64(bytes) } });
         pergunta = `[imagem] ${textoMsg}`;
@@ -118,7 +126,7 @@ Deno.serve(async (req) => {
         const { bytes, mimetype } = await baixarMidia(msgId);
         const nomeArq = String(conteudo.fileName ?? conteudo.title ?? 'documento');
         pergunta = `[documento: ${nomeArq}] ${textoMsg}`;
-        if (bytes.length > MAX_ARQUIVO_BYTES) { await conversa.texto('O documento é grande demais para análise (limite de 10 MB).'); return; }
+        if (bytes.length > MAX_ARQUIVO_BYTES) { await conversa.texto('O documento é grande demais para análise (limite de 10 MB).'); await descartar(); return; }
         if (/pdf/i.test(mimetype) || /\.pdf$/i.test(nomeArq)) {
           // 1º: texto do próprio PDF (sem IA). Só se não houver texto (escaneado), vai como documento para a IA.
           let textoPdf = '';
@@ -136,14 +144,38 @@ Deno.serve(async (req) => {
           entrada.push({ type: 'text', text: `<documento nome="${nomeArq.replace(/"/g, '')}">\n${new TextDecoder().decode(bytes).slice(0, 60_000)}\n</documento>` });
         } else {
           await conversa.texto('No momento consigo analisar documentos em PDF, imagens e textos. Poderia enviar nesse formato?');
-          return;
+          await descartar(); return;
         }
         entrada.push({ type: 'text', text: textoMsg ? textoMsg.slice(0, MAX_TEXTO_ENTRADA) : '(documento enviado sem pergunta)' });
       } else if (textoMsg) {
         pergunta = textoMsg;
         entrada.push({ type: 'text', text: textoMsg.slice(0, MAX_TEXTO_ENTRADA) });
       } else {
-        return;
+        await descartar(); return;
+      }
+
+      // ---------- agrupamento: grava a entrada preparada, espera a janela e só a mensagem mais
+      // recente responde, juntando todas as pendentes deste usuário (na ordem em que chegaram).
+      await db.from('agente_dados_log').update({ entrada, pergunta: pergunta.slice(0, 4000), audio_segundos: audioSeg || null }).eq('id', log.id);
+      await conversa.digitando();
+      await new Promise((res) => setTimeout(res, JANELA_AGRUPAR_MS));
+      const recente = new Date(Date.now() - 5 * 60_000).toISOString();
+      const { data: maisNova } = await db.from('agente_dados_log').select('id')
+        .eq('chave_telefone', chave).eq('estado', 'pendente').gt('id', log.id).gte('created_at', recente).limit(1);
+      if (maisNova?.length) return; // a mais nova responde por esta também
+      // Reivindica o lote (update condicional: duas execuções não pegam a mesma mensagem).
+      const { data: lote } = await db.from('agente_dados_log')
+        .update({ estado: 'processando' })
+        .eq('chave_telefone', chave).eq('estado', 'pendente').lte('id', log.id).not('entrada', 'is', null)
+        .select('id, pergunta, entrada, audio_segundos');
+      const itens = ((lote ?? []) as Array<{ id: number; pergunta: string | null; entrada: Anthropic.ContentBlockParam[] | null; audio_segundos: number | null }>)
+        .sort((a, b) => a.id - b.id);
+      if (!itens.some((i) => i.id === log.id)) return; // outra execução já respondeu por esta
+      loteIds = itens.map((i) => i.id);
+      if (itens.length > 1) {
+        entrada.splice(0, entrada.length, ...itens.flatMap((i) => i.entrada ?? []));
+        pergunta = itens.map((i) => i.pergunta ?? '').filter(Boolean).join('\n');
+        audioSeg = itens.reduce((s, i) => s + (i.audio_segundos ?? 0), 0);
       }
 
       // ---------- histórico curto (só texto das últimas trocas)
@@ -194,12 +226,20 @@ Deno.serve(async (req) => {
         audio_segundos: audioSeg || null,
         custo_usd: Math.round((r.custoUsd + audioSeg * PRECO_AUDIO_SEG) * 1e6) / 1e6,
         duracao_ms: Date.now() - inicio,
+        estado: 'processada',
+        entrada: null,
       }).eq('id', log.id);
+      const agrupadas = loteIds.filter((id) => id !== log.id);
+      if (agrupadas.length) {
+        await db.from('agente_dados_log').update({ estado: 'agrupada', agrupada_em: log.id, entrada: null }).in('id', agrupadas);
+      }
       // Depois de cada pergunta: avisa se o consumo do mês passou de mais um degrau (US$ 10, 20...).
       try { await verificarAlertas(db); } catch (e) { console.error('alertas', e); }
     } catch (e) {
       console.error('agente-dados', e);
-      await db.from('agente_dados_log').update({ pergunta: pergunta.slice(0, 4000), erro: String(e).slice(0, 1000), duracao_ms: Date.now() - inicio }).eq('id', log.id);
+      await db.from('agente_dados_log').update({ pergunta: pergunta.slice(0, 4000), erro: String(e).slice(0, 1000), duracao_ms: Date.now() - inicio, estado: 'erro', entrada: null }).eq('id', log.id);
+      const outras = loteIds.filter((id) => id !== log.id);
+      if (outras.length) await db.from('agente_dados_log').update({ estado: 'erro', agrupada_em: log.id, entrada: null }).in('id', outras);
       try { await conversa.texto('Tive uma instabilidade ao processar sua solicitação. Poderia tentar novamente em instantes?'); } catch { /* sem envio */ }
     }
   })();
