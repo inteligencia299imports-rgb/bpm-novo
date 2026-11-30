@@ -20,6 +20,8 @@ import {
 
 import { Loader2, ArrowRight, Save, ArrowRightLeft, Search, AlertCircle, Import } from "lucide-react";
 import { BANCOS_COMPE, rotuloBanco, normalizarBanco } from "@/lib/bancosCompe";
+import { BotaoWhatsApp } from "@/components/shared/TelefoneWhatsApp";
+import { cn } from "@/lib/utils";
 
 function mapRegimeTributario(forma?: string): string {
   if (!forma) return "";
@@ -1170,15 +1172,18 @@ export function ClienteForm({
                     ))}
                   </SelectContent>
                 </Select>
-                <Input
-                  value={form.telefone}
-                  aria-invalid={telefoneDuplicado}
-                  className={telefoneDuplicado ? ERR_CLS : errCls(!s(form.telefone))}
-                  onChange={(e) =>
-                    set("telefone")(ddi === "+55" ? maskPhoneBR(e.target.value) : maskPhoneIntl(e.target.value))
-                  }
-                  placeholder={ddi === "+55" ? "(11) 99999-9999" : ""}
-                />
+                <div className="relative flex-1">
+                  <Input
+                    value={form.telefone}
+                    aria-invalid={telefoneDuplicado}
+                    className={cn(telefoneDuplicado ? ERR_CLS : errCls(!s(form.telefone)), "pr-9")}
+                    onChange={(e) =>
+                      set("telefone")(ddi === "+55" ? maskPhoneBR(e.target.value) : maskPhoneIntl(e.target.value))
+                    }
+                    placeholder={ddi === "+55" ? "(11) 99999-9999" : ""}
+                  />
+                  {ddi === "+55" && <BotaoWhatsApp telefone={form.telefone} className="absolute right-2.5 top-1/2 -translate-y-1/2" />}
+                </div>
               </div>
               {telefoneDuplicado && (
                 <p className="text-xs text-destructive mt-1">
@@ -1211,16 +1216,19 @@ export function ClienteForm({
                     ))}
                   </SelectContent>
                 </Select>
-                <Input
-                  value={form.telefone_comercial}
-                  className={errCls(!s(form.telefone_comercial))}
-                  onChange={(e) =>
-                    set("telefone_comercial")(
-                      ddiComercial === "+55" ? maskPhoneBR(e.target.value) : maskPhoneIntl(e.target.value),
-                    )
-                  }
-                  placeholder={ddiComercial === "+55" ? "(11) 3333-4444" : ""}
-                />
+                <div className="relative flex-1">
+                  <Input
+                    value={form.telefone_comercial}
+                    className={cn(errCls(!s(form.telefone_comercial)), "pr-9")}
+                    onChange={(e) =>
+                      set("telefone_comercial")(
+                        ddiComercial === "+55" ? maskPhoneBR(e.target.value) : maskPhoneIntl(e.target.value),
+                      )
+                    }
+                    placeholder={ddiComercial === "+55" ? "(11) 3333-4444" : ""}
+                  />
+                  {ddiComercial === "+55" && <BotaoWhatsApp telefone={form.telefone_comercial} className="absolute right-2.5 top-1/2 -translate-y-1/2" />}
+                </div>
               </div>
             </div>
           </div>

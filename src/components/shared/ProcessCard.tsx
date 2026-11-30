@@ -1,8 +1,9 @@
 import React from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Phone, Calendar, Bike } from 'lucide-react';
+import { Calendar, Bike } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 export interface EstoqueInfo {
   status: string;
@@ -71,10 +72,7 @@ const ProcessCard: React.FC<ProcessCardProps> = ({
         )}
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {phone && (
-            <span className="flex items-center gap-1">
-              <Phone className="h-3 w-3" />
-              {formatPhone(phone)}
-            </span>
+            <TelefoneWhatsApp telefone={phone} className="text-xs font-normal text-muted-foreground" />
           )}
           <span className="flex items-center gap-1">
             <Calendar className="h-3 w-3" />

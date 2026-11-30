@@ -26,7 +26,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Separator } from '@/components/ui/separator';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ArrowLeft, Save, Loader2, User, Store, Tag, DollarSign, Camera, MessageCircle, CheckCircle, XCircle, Clock, Search, CheckCircle2, FileText, ArrowLeftRight, ShieldCheck, Handshake, Repeat, Pencil, RotateCw, AlertTriangle, ClipboardList, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { ArrowLeft, Save, Loader2, User, Store, Tag, DollarSign, Camera, CheckCircle, XCircle, Clock, Search, CheckCircle2, FileText, ArrowLeftRight, ShieldCheck, Handshake, Repeat, Pencil, RotateCw, AlertTriangle, ClipboardList, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { ANOS_MOTO, CORES_MOTO, CATEGORIAS_MOTO } from '@/types/crm';
 import { formatNomeCliente, firstLastName, formatDataNascimento } from '@/lib/utils';
 import { MARCA_MODELO_SELECT, flattenMarcaModelo } from '@/lib/marcaModelo';
@@ -52,6 +52,7 @@ import DetailSkeleton from '@/components/shared/DetailSkeleton';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { lerTextoDocumento } from '@/lib/ocrDocumento';
+import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface Props {
   avaliacaoId: string;
@@ -1508,18 +1509,7 @@ const AvaliacaoForm: React.FC<Props> = ({ avaliacaoId, onClose, context = 'avali
                 <InfoItem label="Nome" value={formatNomeCliente(at?.cliente?.nome_razao_social, at?.cliente?.tipo_pessoa, at?.cliente?.cpf_cnpj)} />
                 <div>
                   <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Telefone</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-semibold">{at?.cliente?.telefone ? formatPhone(at.cliente.telefone) : '-'}</span>
-                    {at?.cliente?.telefone && (
-                      <button
-                        onClick={() => window.open(whatsappUrl, '_blank')}
-                        className="text-green-600 hover:text-green-700 transition-colors"
-                        title="Abrir WhatsApp"
-                      >
-                        <MessageCircle className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+                  <TelefoneWhatsApp telefone={at?.cliente?.telefone} className="font-semibold" />
                 </div>
                 <InfoItem label="Sexo" value={rotuloSexo(at?.cliente?.sexo)} />
                 <InfoItem label="Data de Nascimento" value={formatDataNascimento((at?.cliente as any)?.data_nascimento)} />

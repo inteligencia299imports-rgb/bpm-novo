@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, User, Phone, MapPin, Bike, Clock, ArrowRight, RotateCw, Calendar, Palette, Tag, Save, Search, Camera, Satellite, Loader2, PenLine, Send } from 'lucide-react';
+import { ArrowLeft, User, MapPin, Bike, Clock, ArrowRight, RotateCw, Calendar, Palette, Tag, Save, Search, Camera, Satellite, Loader2, PenLine, Send } from 'lucide-react';
 import MaintenanceBadges from '@/components/shared/MaintenanceBadges';
 import ConsultasVeicularesList, { type ConsultaResultado, type ConsultaRow } from './ConsultasVeicularesList';
 import type { ConsultaVeiculoResultado } from '@/types/consultaVeicular';
@@ -27,6 +27,7 @@ import DetailSkeleton from '@/components/shared/DetailSkeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { formatNomeCliente, formatDataNascimento } from '@/lib/utils';
+import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface ConsultaDetailProps {
   moto: any;
@@ -409,7 +410,7 @@ const ConsultaDetail: React.FC<ConsultaDetailProps> = ({ moto, onClose }) => {
                 {atendimento?.cliente?.telefone && (
                   <div>
                     <span className="text-xs text-muted-foreground">Telefone</span>
-                    <p className="text-sm font-medium">{formatPhone(atendimento.cliente.telefone)}</p>
+                    <TelefoneWhatsApp telefone={atendimento.cliente.telefone} />
                   </div>
                 )}
                 <InfoItem label="Loja" value={atendimento?.loja} />
