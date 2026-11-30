@@ -2,11 +2,10 @@ import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Calendar, Send, CheckCircle2 } from 'lucide-react';
+import { Phone, Calendar, Send, CheckCircle2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import type { SituacaoNps } from '@/types/crm';
-import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface NpsCardProps {
   title: string;
@@ -47,7 +46,10 @@ const NpsCard: React.FC<NpsCardProps> = ({ title, subtitle, loja, date, npsStatu
 
         <div className="flex items-center gap-1 text-xs text-muted-foreground">
           {isPhone ? (
-            <TelefoneWhatsApp telefone={subtitle} className="text-xs font-normal text-muted-foreground" />
+            <>
+              <Phone className="h-3 w-3" />
+              {formatPhone(subtitle)}
+            </>
           ) : (
             <span className="truncate">{subtitle}</span>
           )}
