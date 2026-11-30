@@ -1,7 +1,7 @@
 export type AppRole = 'master' | 'gerente' | 'avaliador' | 'vendedor' | 'administrativo';
 
 export type Interesse = 'comprar' | 'vender' | 'trocar';
-export type SituacaoShowroom = 'em_aberto' | 'pendente' | 'sinal' | 'perdido' | 'vendido' | 'dispensada';
+export type SituacaoShowroom = 'em_aberto' | 'pendente' | 'sinal' | 'perdido' | 'vendido' | 'dispensada' | 'adquirido';
 export type SituacaoAvaliacao = 'sem_avaliar' | 'em_aberto' | 'adquirida' | 'dispensada' | 'perdido';
 export type SituacaoNps = 'em_aberto' | 'enviado' | 'respondido';
 export type Negociacao = 'compra' | 'consignacao';
@@ -112,6 +112,7 @@ export const STATUS_COLORS: Record<SituacaoShowroom, string> = {
   perdido: '#FF3B30',
   vendido: '#169d53',
   dispensada: '#6B7280',
+  adquirido: '#169d53',
 };
 
 export const SITUACOES_SHOWROOM: { value: SituacaoShowroom; label: string; color: string; hex: string }[] = [
@@ -120,6 +121,8 @@ export const SITUACOES_SHOWROOM: { value: SituacaoShowroom; label: string; color
   { value: 'sinal', label: 'Sinal', color: 'bg-sinal/15 text-sinal', hex: '#b376c4' },
   { value: 'dispensada', label: 'Dispensada', color: 'bg-gray-500/15 text-gray-500', hex: '#6B7280' },
   { value: 'perdido', label: 'Perdido', color: 'bg-destructive/15 text-destructive', hex: '#FF3B30' },
+  // Atendimento de "Vender" com a avaliação adquirida (gatilho atendimento_vender_segue_avaliacao): sai do kanban.
+  { value: 'adquirido', label: 'Adquirido', color: 'bg-success/15 text-success', hex: '#169d53' },
 ];
 
 export const SITUACOES_NPS: { value: SituacaoNps; label: string; color: string; hex: string }[] = [
