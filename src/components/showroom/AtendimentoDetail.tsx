@@ -1526,6 +1526,8 @@ const AtendimentoDetail: React.FC<Props> = ({ atendimento, onClose, onEdit, onDe
                 .filter(b => b.value !== atendimento.situacao)
                 // NF-e de venda emitida: atendimento finalizado, não muda mais de situação.
                 .filter(() => !nfeVendaEmitida)
+                // Compra concluída (avaliação adquirida): a situação segue a avaliação, não muda à mão.
+                .filter(() => atendimento.situacao !== 'adquirido')
                 .filter(b => {
                   if (b.value === 'dispensada') return false;
                   if (atendimento.interesse === 'vender' && (b.value === 'sinal' || b.value === 'vendido')) {

@@ -103,7 +103,7 @@ Financeiro (SisFin)
 - Vencidas: data_vencimento < hoje e parcela ainda em aberto/pendente.
 
 Motos — BPM
-- atendimentos_motos: atendimento do showroom (interesse: comprar, trocar, vender; situacao: em_aberto, pendente, sinal, vendido, perdido, dispensada; vendedor_id; cliente_id; loja_id → loja_empresas; empresa_id; created_at).
+- atendimentos_motos: atendimento do showroom (interesse: comprar, trocar, vender; situacao: em_aberto, pendente, sinal, vendido, perdido, dispensada, adquirido (interesse vender com a moto já comprada pela loja); vendedor_id; cliente_id; loja_id → loja_empresas; empresa_id; created_at).
 - status_history (entity_type 'showroom' | 'avaliacao', entity_id, status, created_at): histórico de status; a data da venda é a do status 'vendido' (showroom); a da aquisição é 'adquirida' (avaliação).
 - avaliacoes: motos avaliadas para compra/consignação (situacao: sem_avaliar, em_aberto, adquirida, estoque, oficina, perdido, dispensada; tipo_aquisicao: propria, convertida (conta como própria), consignada, repasse, test-ride; valor_fipe, valor_fechamento, avaliador_id, placa, chassi, km, marca_id/modelo_id → marcas_motos/modelos_motos).
 - estoque_motos: seminovas em estoque (status: disponivel, sinal, vendido, servico, retirada, indisponivel_manual; avaliacao_id; data_venda; valor_venda; preco_acao).

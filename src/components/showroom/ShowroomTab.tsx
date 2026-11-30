@@ -40,7 +40,7 @@ const TAG_ATPV: NfeTag = { label: 'ATPV-e', className: 'bg-emerald-600 hover:bg-
 
 type ColunaShowroom = SituacaoShowroom | 'aguardando_aprovacao';
 const KANBAN_COLUMNS: { value: ColunaShowroom; label: string; hex: string }[] = [
-  ...SITUACOES_SHOWROOM.filter(s => s.value !== 'dispensada' && s.value !== 'perdido'),
+  ...SITUACOES_SHOWROOM.filter(s => s.value !== 'dispensada' && s.value !== 'perdido' && s.value !== 'adquirido'),
   { value: 'aguardando_aprovacao', label: 'Aguardando Aprovação', hex: '#6B7280' },
   { value: 'vendido', label: 'Vendido', hex: '#169d53' },
   ...SITUACOES_SHOWROOM.filter(s => s.value === 'perdido'),
