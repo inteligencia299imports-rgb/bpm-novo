@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 import KanbanSkeleton from '@/components/shared/KanbanSkeleton';
 import PreparacaoProcessoDialog from '@/components/preparacao/PreparacaoProcessoDialog';
 import { fetchEstoqueUnificado } from '@/lib/estoqueMoto';
-import { fetchQuitacaoFinanciamentoPaga } from '@/lib/quitacaoEstoque';
+import { fetchQuitacaoFinanciamentoPaga, fetchQuitacaoEstoque, formatarQuitacao, type Quitacao } from '@/lib/quitacaoEstoque';
 import { MARCA_MODELO_SELECT, flattenMarcaModelo } from '@/lib/marcaModelo';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
 import { firstLastName } from '@/lib/utils';
@@ -155,6 +155,8 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
   const [items, setItems] = useState<EstoqueItem[]>([]);
   // avaliacao_id das motos com quitação do financiamento já paga (as demais com valor_quitacao > 0 mostram alerta).
   const [quitacaoPaga, setQuitacaoPaga] = useState<Set<string> | null>(null);
+  // Quitação da compra (0km e test-ride): id da moto → em aberto / data do pagamento.
+  const [quitacaoCompra, setQuitacaoCompra] = useState<Map<string, Quitacao> | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterMarca, setFilterMarca] = useState('todas');
@@ -238,6 +240,10 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
       // Quitação do financiamento: alerta no card enquanto não estiver paga.
       const comQuitacao = mapped.filter((m: any) => m.tipo !== '0km' && m.avaliacao_id && Number(m.valor_quitacao || 0) > 0).map((m: any) => m.avaliacao_id);
       fetchQuitacaoFinanciamentoPaga(comQuitacao).then(setQuitacaoPaga).catch(() => setQuitacaoPaga(new Set()));
+
+      // Quitação da compra — só 0km e test-ride (mesma regra do Relatório de Estoque).
+      const comQuitacaoCompra = mapped.filter((m: any) => m.tipo === '0km' || tipoExibicaoEstoque(m) === 'test_ride');
+      fetchQuitacaoEstoque(comQuitacaoCompra).then(setQuitacaoCompra).catch(() => setQuitacaoCompra(new Map()));
 
       // Data da retirada (histórico 'RETIRADA' do estoque)
       const estoqueIds = (data || []).map((d: any) => d.id);
@@ -911,18 +917,15 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
                                 <span className="text-foreground">{(parseInt(String(item.km).replace(/\D/g, ''), 10) || 0).toLocaleString('pt-BR')}</span>
                               </>
                             )}
-                            {/* Quitação do financiamento da moto (paga pela loja ao banco), quando houver. */}
-                            {item.tipo !== '0km' && item.avaliacao_id && Number(item.valor_quitacao || 0) > 0 && (
+                            {/* Quitação = pagamento da COMPRA da moto (compromisso de despesa no financeiro),
+                                só para 0km e test-ride (pedido do usuário, 2026-11-30). Nunca mostra valor:
+                                "Em aberto" ou a data do pagamento em verde. Sem compromisso lançado, não aparece. */}
+                            {quitacaoCompra && quitacaoCompra.has(item.id) && (item.tipo === '0km' || tipoExibicaoEstoque(item) === 'test_ride') && (
                               <>
                                 <span className="text-muted-foreground">Quitação</span>
-                                <span className="text-foreground">
-                                  {formatCurrency(item.valor_quitacao)}
-                                  {quitacaoPaga && (
-                                    quitacaoPaga.has(item.avaliacao_id)
-                                      ? <span className="ml-1.5 text-emerald-600 font-medium">· Paga</span>
-                                      : <span className="ml-1.5 text-destructive font-medium">· Em aberto</span>
-                                  )}
-                                </span>
+                                {quitacaoCompra.get(item.id)!.status === 'quitado'
+                                  ? <span className="text-emerald-600 font-medium">{formatarQuitacao(quitacaoCompra.get(item.id))}</span>
+                                  : <span className="text-destructive font-medium">Em aberto</span>}
                               </>
                             )}
                             <span className="text-muted-foreground">Tipo</span>
