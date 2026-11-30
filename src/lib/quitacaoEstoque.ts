@@ -112,11 +112,11 @@ export const formatarQuitacao = (q: Quitacao | undefined) =>
  * Quitação do FINANCIAMENTO da moto (avaliacoes.valor_quitacao, paga pela loja ao banco) — não
  * confundir com a "quitação" acima (pagamento da compra inteira). Vira a parcela 'QUITAÇÃO' do
  * compromisso de despesa da avaliação (gerar-compromissos-proposta / emitir-nfe-compra).
- * Devolve as avaliações cuja quitação já está PAGA (→ data do pagamento, aaaa-mm-dd): tem parcela QUITAÇÃO (não cancelada) e todas
+ * Devolve as avaliações cuja quitação já está PAGA: tem parcela QUITAÇÃO (não cancelada) e todas
  * com data de pagamento. Sem parcela ainda (ex.: consignada antes da previsão de pagamento) = em aberto.
  */
-export async function fetchQuitacaoFinanciamentoPaga(avaliacaoIds: string[]): Promise<Map<string, string>> {
-  const pagas = new Map<string, string>();
+export async function fetchQuitacaoFinanciamentoPaga(avaliacaoIds: string[]): Promise<Set<string>> {
+  const pagas = new Set<string>();
   const ids = [...new Set(avaliacaoIds.filter(Boolean))];
   if (!ids.length) return pagas;
   const compromissos = await buscarPorIds('compromissos', 'avaliacao_id, compromissos_parcelas(observacoes, data_pagamento, status_pagamento)', 'avaliacao_id', ids,
@@ -129,9 +129,7 @@ export async function fetchQuitacaoFinanciamentoPaga(avaliacaoIds: string[]): Pr
     parcelasPorAvaliacao.set(c.avaliacao_id, [...(parcelasPorAvaliacao.get(c.avaliacao_id) || []), ...quitacao]);
   }
   parcelasPorAvaliacao.forEach((parcelas, avaliacaoId) => {
-    if (parcelas.every((p) => p.data_pagamento)) {
-      pagas.set(avaliacaoId, parcelas.map((p) => String(p.data_pagamento).slice(0, 10)).sort().reverse()[0]);
-    }
+    if (parcelas.every((p) => p.data_pagamento)) pagas.add(avaliacaoId);
   });
   return pagas;
 }
