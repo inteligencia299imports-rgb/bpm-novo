@@ -67,7 +67,7 @@ const ORDEM_0KM: EtapaVendaKey[] = [
  * libera quando as que ela depende — e as dependências delas — estão
  * concluídas. Dependência que não se aplica à venda é ignorada. Espelha as
  * travas que já existem nas telas: processo só após a aprovação, NF-e de venda
- * exige a proposta de venda, RENAVE/transferência exigem a NF-e de venda, a
+ * exige a proposta de venda, a entrega só a proposta, RENAVE/transferência exigem a NF-e de venda, a
  * 0km só emplaca com o ATPV-e e o NPS só é enviado após a entrega.
  */
 const DEPENDE_DE: Partial<Record<EtapaVendaKey, EtapaVendaKey[]>> = {
@@ -76,7 +76,9 @@ const DEPENDE_DE: Partial<Record<EtapaVendaKey, EtapaVendaKey[]>> = {
   vistoria: ['aprovacao'],
   nf_compra: ['aprovacao'],
   nf_venda: ['contrato', 'nf_compra'],
-  entrega: ['nf_venda', 'contrato'],
+  // Entrega só depende do contrato de venda gerado (pedido do usuário, 2026-11-30): gerou o
+  // contrato, pode marcar a data de entrega — antes exigia também a NF-e de venda.
+  entrega: ['contrato'],
   renave: ['nf_venda'],
   transferencia: ['nf_venda', 'renave', 'contrato'],
   nps: ['entrega'],
