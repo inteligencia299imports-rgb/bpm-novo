@@ -66,9 +66,14 @@ export const getTipoAquisicaoLabel = (tipo: string | null | undefined): string |
   }
 };
 
-/** Badge color class for tipo_aquisicao */
+/** Badge color class for tipo_aquisicao. A tag nunca quebra linha ("Test-Ride"
+ * quebrava no hífen em colunas estreitas — pedido do usuário, 2026-11-30). */
 export const getTipoAquisicaoBadgeClass = (tipo: string | null | undefined): string => {
-  if (!tipo) return '';
+  if (!tipo) return 'whitespace-nowrap';
+  return `${corTipoAquisicao(tipo)} whitespace-nowrap`;
+};
+
+const corTipoAquisicao = (tipo: string): string => {
   switch (tipo) {
     case 'consignada': return 'border-purple-500 text-purple-600';
     case 'convertida': return 'border-blue-800 text-blue-800';
