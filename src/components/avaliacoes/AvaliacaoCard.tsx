@@ -5,7 +5,6 @@ import type { Avaliacao, AppRole } from '@/types/crm';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getTipoAquisicaoLabel, getTipoAquisicaoBadgeClass } from '@/lib/tipoAquisicao';
-import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 interface Props {
   avaliacao: Avaliacao;
@@ -92,7 +91,10 @@ const AvaliacaoCard: React.FC<Props> = ({ avaliacao, onOpen, statusColorOverride
           {/* Phone + Date */}
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             {at?.cliente?.telefone && (
-              <TelefoneWhatsApp telefone={at.cliente.telefone} className="text-xs font-normal text-muted-foreground" />
+              <span className="flex items-center gap-1">
+                <Phone className="h-3 w-3" />
+                {formatPhone(at.cliente.telefone)}
+              </span>
             )}
             <span className="flex items-center gap-1">
               <Calendar className="h-3 w-3" />

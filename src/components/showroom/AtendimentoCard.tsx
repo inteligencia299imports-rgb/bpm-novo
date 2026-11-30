@@ -1,12 +1,11 @@
 import React from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Bike, Calendar, ArrowLeftRight, Thermometer } from 'lucide-react';
+import { Phone, Bike, Calendar, ArrowLeftRight, Thermometer } from 'lucide-react';
 import type { Atendimento, SituacaoShowroom } from '@/types/crm';
 import { STATUS_COLORS } from '@/types/crm';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { formatPlaca, formatModelo } from '@/lib/utils';
-import { TelefoneWhatsApp } from "@/components/shared/TelefoneWhatsApp";
 
 
 interface Props {
@@ -139,7 +138,10 @@ const AtendimentoCard: React.FC<Props> = ({ atendimento, onClick, actions, statu
 
           {/* Details */}
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <TelefoneWhatsApp telefone={atendimento.cliente?.telefone} className="text-xs font-normal text-muted-foreground" />
+            <span className="flex items-center gap-1">
+              <Phone className="h-3 w-3" />
+              {atendimento.cliente?.telefone ? formatPhone(atendimento.cliente.telefone) : '-'}
+            </span>
             <span className="flex items-center gap-1">
               <Calendar className="h-3 w-3" />
               {format(new Date(dateOverride || atendimento.created_at), "dd/MM HH:mm", { locale: ptBR })}
