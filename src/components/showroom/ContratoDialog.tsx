@@ -21,7 +21,8 @@ import { cn, firstLastName } from '@/lib/utils';
 import { vendaLiberada } from '@/lib/aprovacaoVenda';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
 import type { Atendimento, MotoInteresse, Avaliacao } from '@/types/crm';
-import { generateContratoPdf, type ContratoPdfData } from '@/lib/generateContratoPdf';
+import { generateContratoPdf, empresaContratoVenda, type ContratoPdfData } from '@/lib/generateContratoPdf';
+import { generateContratoCompraPdf } from '@/lib/generateContratoCompraPdf';
 import { useNfeCompra } from '@/hooks/useNfeCompra';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useNfeDevolvida } from '@/hooks/useNfeDevolvida';
@@ -1288,6 +1289,43 @@ const ContratoDialog: React.FC<Props> = ({
     return pdfData;
   };
 
+  // Venda de moto de REPASSE (pedido do usuário, 2026-11-30): o contrato de venda é o
+  // mesmo Contrato de Repasse da compra, com a empresa como REPASSADORA e o cliente
+  // final como RECEBEDORA. O sinal continua no modelo normal.
+  const vendaRepasse = estItem?.fonte === 'seminova' && estItem?.tipo_aquisicao === 'repasse';
+  const gerarPdfVenda = async (pdfData: ContratoPdfData, variant: 'sinal' | 'venda') => {
+    if (variant !== 'venda' || !vendaRepasse) return generateContratoPdf(pdfData, variant);
+    return generateContratoCompraPdf({
+      loja: atendimento.loja,
+      empresa: empresaContratoVenda(pdfData.loja, pdfData.empresaMotoInteresse),
+      nomeCliente: pdfData.nomeCliente,
+      telefone: pdfData.telefone,
+      cpfCnpj: pdfData.cpfCnpj,
+      marca: pdfData.produtoMarca,
+      modelo: pdfData.produtoModelo,
+      anoFabMod: pdfData.produtoAnoFabMod || '-',
+      placa: pdfData.produtoPlacaChassi,
+      km: estItem?.km ? String(estItem.km) : '-',
+      valorQuitacao: '-',
+      valorFechamento: '-',
+      abatimentos: '-',
+      repasseCliente: pdfData.valorTotal || pdfData.valorVenda,
+      observacoes: pdfData.observacoes,
+      dataContrato: pdfData.dataSinal || '-',
+      temAcessorios: estItem?.tem_acessorios ?? null,
+      acessoriosDescricao: estItem?.acessorios_descricao ?? null,
+      repasseVenda: true,
+      renavam: estItem?.renavam ?? null,
+      formasPagamento: formasPagamento.map((f) => ({
+        tipo: tipoLabel(f.tipo),
+        valor: ehFinanciamento(f.tipo) ? (f.valor_financiado ?? null) : (f.valor_total ?? null),
+        numeroParcelas: f.numero_parcelas ?? null,
+        valorParcelas: f.valor_parcelas ?? null,
+        dataPagamento: f.data_pagamento ?? null,
+      })),
+    });
+  };
+
   const validateForGeneration = (variant: 'sinal' | 'venda'): boolean => {
     const erros = variant === 'venda' ? errosGeracaoVenda : errosGeracao;
     if (erros.length > 0) {
@@ -1372,7 +1410,7 @@ const ContratoDialog: React.FC<Props> = ({
       }
 
       try {
-        await generateContratoPdf(pdfData, variant);
+        await gerarPdfVenda(pdfData, variant);
       } catch (pdfErr) {
         console.error('Erro ao baixar o PDF do contrato:', pdfErr);
         toast.warning('Contrato gerado, mas não foi possível baixar o PDF neste aparelho. Use "Baixar" ou "Visualizar" para tentar de novo.');
