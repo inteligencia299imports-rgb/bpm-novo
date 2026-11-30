@@ -34,7 +34,7 @@ import ContratoDialog from '@/components/showroom/ContratoDialog';
 import ContratoCompraDialog from '@/components/avaliacoes/ContratoCompraDialog';
 import ContratoConsignanteDialog from '@/components/intermediacao/ContratoConsignanteDialog';
 import StatusTimeline, { defaultFormatStatusLabel } from '@/components/shared/StatusTimeline';
-import { formatPersonName, firstLastName, cn, formatDataNascimento } from '@/lib/utils';
+import { formatPersonName, formatNomeCliente, firstLastName, cn, formatDataNascimento } from '@/lib/utils';
 import { fetchEstoqueUnificado, type EstoqueFonte } from '@/lib/estoqueMoto';
 import { processarCnhAnexada, upsertCnhDoc, docIdentificacaoLabel, docIdentificacaoTipo, docIdentificacaoBucket, ehPessoaJuridica } from '@/lib/cnhAnexo';
 import { useNfeEmitida } from '@/hooks/useNfeEmitida';
@@ -205,7 +205,7 @@ const PosVendaDetail: React.FC<Props> = ({ item, onClose, statusColumns, statusF
   const statusCol = cols.find(c => c.value === colValue);
   const int = INTERESSES.find(i => i.value === item.interesse);
   const displayClient = isIntermParte2 && proprietario ? proprietario : item;
-  const displayName = formatPersonName(displayClient.cliente?.nome_razao_social || '');
+  const displayName = formatNomeCliente(displayClient.cliente?.nome_razao_social, displayClient.cliente?.tipo_pessoa, displayClient.cliente?.cpf_cnpj);
   const displayPhone = displayClient.cliente?.telefone || '';
   const whatsappUrl = displayPhone ? `https://wa.me/55${displayPhone.replace(/\D/g, '')}` : '';
 

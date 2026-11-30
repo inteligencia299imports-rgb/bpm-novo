@@ -198,7 +198,8 @@ export async function generateContratoConsignantePdf(
   // completa sede/cidade; por fim o default histórico (MMATOS/DF).
   const empresa = resolvido?.porLoja ? null : data.empresa;
   const isDucati = (data.loja || '').toUpperCase().includes('DUCATI');
-  const empresaNome = empresa?.razaoSocial || empresa?.nome || override?.empresaNome || 'MMATOS COMERCIO DE VEÍCULOS E PEÇAS LTDA';
+  // Pessoa jurídica sempre em maiúsculas (pedido do usuário, 2026-11-30).
+  const empresaNome = (empresa?.razaoSocial || empresa?.nome || override?.empresaNome || 'MMATOS COMERCIO DE VEÍCULOS E PEÇAS LTDA').toUpperCase();
   const cnpj = empresa?.cnpj || override?.cnpj || '21.194.795/0001-96';
   const nomeFantasiaSuffix = override && isDucati ? '' : ', 299 Imports';
   const enderecoSede = empresa?.endereco || override?.enderecoSede || 'SCIA QD 15 Conjunto 03 Loja 06 parte a Brasília–DF';

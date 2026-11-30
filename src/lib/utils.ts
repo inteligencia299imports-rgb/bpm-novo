@@ -46,6 +46,26 @@ export function formatPersonName(name: string | null | undefined): string {
     .join(" ");
 }
 
+/** Pessoa jurídica: tipo_pessoa 'juridica' ou documento com 14 dígitos (CNPJ). */
+export function ehPessoaJuridica(tipoPessoa?: string | null, cpfCnpj?: string | null): boolean {
+  if (tipoPessoa) return tipoPessoa === 'juridica';
+  return (cpfCnpj || '').replace(/\D/g, '').length === 14;
+}
+
+/**
+ * Nome de cliente/fornecedor para tela e gravação: pessoa jurídica SEMPRE em
+ * maiúsculas (pedido do usuário, 2026-11-30, vale para todo o sistema e
+ * contratos); pessoa física segue formatPersonName.
+ */
+export function formatNomeCliente(
+  nome: string | null | undefined,
+  tipoPessoa?: string | null,
+  cpfCnpj?: string | null,
+): string {
+  if (ehPessoaJuridica(tipoPessoa, cpfCnpj)) return (nome || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  return formatPersonName(nome);
+}
+
 export function formatPersonNameInput(name: string | null | undefined): string {
   if (!name) return "";
 

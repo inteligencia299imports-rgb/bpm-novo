@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
-import { formatPersonName, cn, firstLastName } from '@/lib/utils';
+import { formatNomeCliente, cn, firstLastName } from '@/lib/utils';
 import { extrairErroFuncao } from '@/lib/edgeFunctionError';
 import { useAuth } from '@/contexts/AuthContext';
 import { validarCpf } from '@/lib/cpf';
@@ -302,7 +302,7 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
             <CardTitle className="text-sm flex items-center gap-2"><User className="h-4 w-4 text-primary" /> Dados do Cliente</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
-            <Info label="Nome / Razão Social" value={formatPersonName(cli?.nome_razao_social || '')} />
+            <Info label="Nome / Razão Social" value={formatNomeCliente(cli?.nome_razao_social, cli?.tipo_pessoa, cli?.cpf_cnpj)} />
             <Info label="CPF / CNPJ" value={cli?.cpf_cnpj ? formatCpfCnpj(cli.cpf_cnpj) : '—'} />
             <Info label="E-mail" value={cli?.email} />
             <Info label="Município / UF" value={[end?.cidade, end?.uf].filter(Boolean).join(' / ')} />

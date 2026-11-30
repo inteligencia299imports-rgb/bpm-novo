@@ -26,7 +26,7 @@ import StatusTimeline from '@/components/shared/StatusTimeline';
 import DetailSkeleton from '@/components/shared/DetailSkeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { formatPersonName, formatDataNascimento } from '@/lib/utils';
+import { formatNomeCliente, formatDataNascimento } from '@/lib/utils';
 
 interface ConsultaDetailProps {
   moto: any;
@@ -405,7 +405,7 @@ const ConsultaDetail: React.FC<ConsultaDetailProps> = ({ moto, onClose }) => {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <InfoItem label="Nome" value={formatPersonName(atendimento?.cliente?.nome_razao_social || '')} />
+                <InfoItem label="Nome" value={formatNomeCliente(atendimento?.cliente?.nome_razao_social, atendimento?.cliente?.tipo_pessoa, atendimento?.cliente?.cpf_cnpj)} />
                 {atendimento?.cliente?.telefone && (
                   <div>
                     <span className="text-xs text-muted-foreground">Telefone</span>

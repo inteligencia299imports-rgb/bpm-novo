@@ -104,7 +104,7 @@ const TEMPLATES: Record<TemplateType, {
     politicaPrivacidadeUrl: 'https://ducatibsb.com.br/politica-de-privacidade',
   },
   ducati_fln: {
-    empresaNome: 'Intercontinental Motorsport LTDA',
+    empresaNome: 'INTERCONTINENTAL MOTORSPORT LTDA',
     cnpj: '05.564.902/0001-74',
     endereco: 'R. São Bento, 125 A - Jardim Capoeiras, Florianópolis - SC, CEP: 88090-725',
     telefone: '(48) 3031-3992',
@@ -149,7 +149,7 @@ const TEMPLATES: Record<TemplateType, {
     politicaPrivacidadeUrl: 'https://ducatiportoalegre.com.br/politica-de-privacidade',
   },
   inter_fln_299: {
-    empresaNome: 'Intercontinental Motorsport LTDA',
+    empresaNome: 'INTERCONTINENTAL MOTORSPORT LTDA',
     cnpj: '05.564.902/0001-74',
     endereco: 'R. São Bento, 125 A - Jardim Capoeiras, Florianópolis - SC, CEP: 88090-725',
     telefone: '(48) 3031-3992',

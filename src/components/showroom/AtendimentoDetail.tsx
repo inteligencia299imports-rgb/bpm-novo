@@ -34,7 +34,7 @@ import { HistoricoVeiculoMoto } from '@/components/showroom/HistoricoVeiculoMoto
 import { liberarEstoquePresoAoAtendimento } from '@/lib/liberarEstoqueAtendimento';
 import { toast } from 'sonner';
 import { Separator } from '@/components/ui/separator';
-import { formatPersonName, firstLastName, formatDataNascimento } from '@/lib/utils';
+import { formatNomeCliente, firstLastName, formatDataNascimento } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import PhotoUpload from './PhotoUpload';
 import DocumentUpload from './DocumentUpload';
@@ -889,7 +889,7 @@ const AtendimentoDetail: React.FC<Props> = ({ atendimento, onClose, onEdit, onDe
           </Button>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-bold truncate">{formatPersonName(atendimento.cliente?.nome_razao_social || '')}</h1>
+              <h1 className="text-lg sm:text-xl font-bold truncate">{formatNomeCliente(atendimento.cliente?.nome_razao_social, atendimento.cliente?.tipo_pessoa, atendimento.cliente?.cpf_cnpj)}</h1>
               {sit && <Badge className={`${sit.color} text-[10px] shrink-0`}>{sit.label}</Badge>}
             </div>
             <p className="text-xs text-muted-foreground">
@@ -979,7 +979,7 @@ const AtendimentoDetail: React.FC<Props> = ({ atendimento, onClose, onEdit, onDe
             </CardHeader>
             <CardContent className="flex-1 flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-4">
-                <InfoItem label="Nome" value={atendimento.cliente ? formatPersonName(atendimento.cliente.nome_razao_social) : undefined} />
+                <InfoItem label="Nome" value={atendimento.cliente ? formatNomeCliente(atendimento.cliente.nome_razao_social, atendimento.cliente.tipo_pessoa, atendimento.cliente.cpf_cnpj) : undefined} />
                 <div>
                   <span className="text-xs text-muted-foreground">Telefone</span>
                   <div className="flex items-center gap-1.5">
