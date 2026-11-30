@@ -44,12 +44,16 @@ const ETAPAS = [
   'PROCESSO PAUSADO',
   'TRANSFERÊNCIA CONCLUÍDA',
 ];
-// Moto de REPASSE não tem NF-e de compra nem entra no RENAVE (sem NF não há
-// vínculo na SERPRO) — essas etapas não se aplicam e saem do checklist
-// (pedido do usuário, 2026-10-15). O resto do processo segue igual.
-const ETAPAS_FORA_REPASSE = ['NF EMITIDA', 'ENTRADA RENAVE'];
+// Moto de REPASSE não entra no RENAVE (pedido do usuário, 2026-10-15): a venda
+// de repasse não tem NF-e de venda, sem a qual não há saída do RENAVE. A NF-e de
+// compra é OPCIONAL (2026-11-30): aparece no checklist para quem quiser emitir,
+// mas não conta para concluir o processo. O resto do processo segue igual.
+const ETAPAS_FORA_REPASSE = ['ENTRADA RENAVE'];
+const ETAPAS_OPCIONAIS_REPASSE = ['NF EMITIDA'];
 const etapasDoTipo = (tipoAquisicao: string | null | undefined) =>
   tipoAquisicao === 'repasse' ? ETAPAS.filter((e) => !ETAPAS_FORA_REPASSE.includes(e)) : ETAPAS;
+const etapaOpcional = (tipoAquisicao: string | null | undefined, etapa: string) =>
+  tipoAquisicao === 'repasse' && ETAPAS_OPCIONAIS_REPASSE.includes(etapa);
 
 interface EtapaData {
   id?: string;
@@ -79,7 +83,8 @@ const PosCompraProcessoDialog: React.FC<Props> = ({ open, onOpenChange, avaliaca
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tipoAquisicao, setTipoAquisicao] = useState<string | null>(null);
-  const etapasAplicaveis = etapasDoTipo(tipoAquisicao);
+  // Contador do processo: só as etapas obrigatórias (opcional não trava "Concluído").
+  const etapasAplicaveis = etapasDoTipo(tipoAquisicao).filter((e) => !etapaOpcional(tipoAquisicao, e));
   const [calendarOpen, setCalendarOpen] = useState<string | null>(null);
   const [datasSalvas, setDatasSalvas] = useState<Record<string, string | null>>({});
   const [previousStatus, setPreviousStatus] = useState('aprovada');
@@ -481,7 +486,7 @@ const PosCompraProcessoDialog: React.FC<Props> = ({ open, onOpenChange, avaliaca
     }
   };
 
-  const concluidas = etapas.filter(e =>
+  const concluidas = etapas.filter(e => !etapaOpcional(tipoAquisicao, e.etapa)).filter(e =>
     e.etapa === 'NF EMITIDA' ? (nfeEmitida || e.concluida)
       : e.etapa === 'ENTRADA RENAVE' ? (renaveEntrouEstoque || e.concluida)
       : e.concluida
@@ -555,6 +560,9 @@ const PosCompraProcessoDialog: React.FC<Props> = ({ open, onOpenChange, avaliaca
                   <div className="min-w-0">
                     <p className={`text-sm font-semibold uppercase ${marcada ? 'text-foreground' : 'text-muted-foreground'}`}>
                       {isNf ? 'NF-e' : e.etapa}
+                      {etapaOpcional(tipoAquisicao, e.etapa) && (
+                        <span className="ml-1.5 text-[11px] font-normal normal-case text-muted-foreground">(opcional)</span>
+                      )}
                     </p>
                     {isNf && nfeEmitida && (nfeCompra?.numero || nfeCompra?.serie) && (
                       <p className="text-xs text-muted-foreground">

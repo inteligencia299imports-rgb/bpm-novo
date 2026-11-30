@@ -12,7 +12,7 @@ import type { EtapaProcesso } from '@/components/vendas/EtapasVendaBar';
  *
  * Própria/troca: Avaliação > Aprovação > Contrato > Consulta > Documentação >
  *   Vistoria > NF Compra > Renave > Transferência > Preparação > NPS
- *   (repasse: sem NF Compra e Renave; troca/convertida: sem Aprovação).
+ *   (repasse: sem Renave e NF Compra opcional; troca/convertida: sem Aprovação).
  * Consignada: Avaliação > Contrato > Consulta > NF Consignação > Preparação > NPS.
  */
 export type EtapaCompraKey =
@@ -135,7 +135,8 @@ export async function carregarEtapasCompra(avaliacaoId: string): Promise<{ etapa
     consulta: true,
     documentacao: !consignada,
     vistoria: !consignada,
-    nf_compra: !repasse,
+    // Repasse: NF de compra é opcional (2026-11-30) — só aparece na barra se emitida.
+    nf_compra: !repasse || nfProducao || etapaFeita('NF EMITIDA'),
     renave: !consignada && !repasse,
     transferencia: !consignada,
     preparacao: true,
