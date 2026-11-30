@@ -917,17 +917,6 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
                                 <span className="text-foreground">{(parseInt(String(item.km).replace(/\D/g, ''), 10) || 0).toLocaleString('pt-BR')}</span>
                               </>
                             )}
-                            {/* Quitação = pagamento da COMPRA da moto (compromisso de despesa no financeiro),
-                                só para 0km e test-ride (pedido do usuário, 2026-11-30). Nunca mostra valor:
-                                "Em aberto" ou a data do pagamento em verde. Sem compromisso lançado, não aparece. */}
-                            {quitacaoCompra && quitacaoCompra.has(item.id) && (item.tipo === '0km' || tipoExibicaoEstoque(item) === 'test_ride') && (
-                              <>
-                                <span className="text-muted-foreground">Quitação</span>
-                                {quitacaoCompra.get(item.id)!.status === 'quitado'
-                                  ? <span className="text-emerald-600 font-medium">{formatarQuitacao(quitacaoCompra.get(item.id))}</span>
-                                  : <span className="text-destructive font-medium">Em aberto</span>}
-                              </>
-                            )}
                             <span className="text-muted-foreground">Tipo</span>
                             <span className="text-foreground capitalize">
                               {(() => {
@@ -945,13 +934,24 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
                                 <span className="text-foreground">{item.empresa}</span>
                               </>
                             )}
+                            {/* Quitação = pagamento da COMPRA da moto (compromisso de despesa no financeiro),
+                                só para 0km e test-ride (pedido do usuário, 2026-11-30). Nunca mostra valor:
+                                "Em aberto" ou a data do pagamento em verde. Sem compromisso lançado, não aparece. */}
+                            {quitacaoCompra && quitacaoCompra.has(item.id) && (item.tipo === '0km' || tipoExibicaoEstoque(item) === 'test_ride') && (
+                              <>
+                                <span className="text-muted-foreground">Quitação</span>
+                                {quitacaoCompra.get(item.id)!.status === 'quitado'
+                                  ? <span className="text-emerald-600 font-medium">{formatarQuitacao(quitacaoCompra.get(item.id))}</span>
+                                  : <span className="text-destructive font-medium">Em aberto</span>}
+                              </>
+                            )}
                             {/* BIN (liberação da montadora) — só 0km */}
                             {item.tipo === '0km' && (
                               <>
                                 <span className="text-muted-foreground">BIN</span>
                                 <span className={item.bin_liberada ? 'text-emerald-600 font-medium' : 'text-orange-600 font-medium'}>
                                   {item.bin_liberada
-                                    ? (item.bin_liberada_em ? `Liberada em ${format(new Date(item.bin_liberada_em), 'dd/MM/yyyy')}` : 'Liberada')
+                                    ? (item.bin_liberada_em ? format(new Date(item.bin_liberada_em), 'dd/MM/yyyy') : 'Liberada')
                                     : 'Pendente'}
                                 </span>
                               </>
