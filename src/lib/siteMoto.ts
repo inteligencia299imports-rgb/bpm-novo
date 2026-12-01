@@ -24,6 +24,7 @@ export const MARCAS_SITE = [
   { value: 'harley', label: 'Harley-Davidson' },
   { value: 'ktm', label: 'KTM' },
   { value: 'royal', label: 'Royal Enfield' },
+  { value: 'morini', label: 'Moto Morini' },
 ];
 
 /** Limites das fotos do anúncio (o bucket site-motos também barra acima de 3 MB). */
