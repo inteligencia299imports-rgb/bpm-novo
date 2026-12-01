@@ -837,7 +837,7 @@ export function montarPayloadNfeCompra(args: MontarPayloadArgs): Record<string, 
     // comum x sujeita a ST). Cai no texto fixo da natureza se a regra não tiver.
     natureza_operacao: regraIcms.natureza_operacao_descricao?.trim() || natureza.descricao,
     data_emissao: agora,
-    data_entrada_saida: agora,
+    // Sem data/hora de saída (dhSaiEnt): nenhuma NF dos nossos sistemas deve sair com esse campo.
     tipo_documento: entrada ? 0 : 1,
     finalidade_emissao: natureza.operacao_devolucao ? 4 : 1,
     consumidor_final: natureza.consumidor_final ? 1 : 0,
