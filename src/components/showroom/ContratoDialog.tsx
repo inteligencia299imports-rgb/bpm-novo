@@ -441,6 +441,8 @@ const ContratoDialog: React.FC<Props> = ({
   // Valor sinal / venda
   const [valorSinal, setValorSinal] = useState('');
   const [valorVenda, setValorVenda] = useState('');
+  // Sellout (só 0km): incentivo da montadora. Soma só nas margens; não entra na NF nem na cobrança.
+  const [sellout, setSellout] = useState('');
 
   // Formas de pagamento
   const [formasPagamento, setFormasPagamento] = useState<FormaPagamento[]>([]);
@@ -520,8 +522,8 @@ const ContratoDialog: React.FC<Props> = ({
         // estoque quando for de estoque (o vínculo atendimento_venda_id pode ainda não
         // existir na linha), senão pelo atendimento_venda_id.
         (motoIntNfe?.origem === 'estoque' && motoIntNfe?.estoque_moto_id
-          ? supabase.from(estoqueTabela).select('valor_sinal, valor_venda').eq('id', motoIntNfe.estoque_moto_id).maybeSingle()
-          : supabase.from(estoqueTabela).select('valor_sinal, valor_venda').eq('atendimento_venda_id', atendimento.id).maybeSingle()
+          ? supabase.from(estoqueTabela).select(eh0kmVenda ? 'valor_sinal, valor_venda, sellout' : 'valor_sinal, valor_venda').eq('id', motoIntNfe.estoque_moto_id).maybeSingle()
+          : supabase.from(estoqueTabela).select(eh0kmVenda ? 'valor_sinal, valor_venda, sellout' : 'valor_sinal, valor_venda').eq('atendimento_venda_id', atendimento.id).maybeSingle()
         ),
         supabase
           .from('formas_pagamento')
@@ -674,6 +676,7 @@ const ContratoDialog: React.FC<Props> = ({
         setDataVencimento(contrato.data_vencimento_sinal ? new Date(contrato.data_vencimento_sinal + 'T12:00:00') : undefined);
         setValorSinal(atSinal != null ? formatCurrencyInput(String(Math.round(atSinal * 100))) : '');
         setValorVenda(atVenda != null ? formatCurrencyInput(String(Math.round(atVenda * 100))) : '');
+        setSellout((freshEstoque as any)?.sellout ? formatCurrencyInput(String(Math.round(Number((freshEstoque as any).sellout) * 100))) : '');
 
         // Load formas de pagamento
         const { data: formas } = await supabase
@@ -718,6 +721,7 @@ const ContratoDialog: React.FC<Props> = ({
         setAgregados([]);
         setValorSinal(atSinal != null ? formatCurrencyInput(String(Math.round(atSinal * 100))) : '');
         setValorVenda(atVenda != null ? formatCurrencyInput(String(Math.round(atVenda * 100))) : '');
+        setSellout((freshEstoque as any)?.sellout ? formatCurrencyInput(String(Math.round(Number((freshEstoque as any).sellout) * 100))) : '');
       }
       setLoading(false);
     };
@@ -1012,6 +1016,7 @@ const ContratoDialog: React.FC<Props> = ({
     payload.valor_venda = parsedVenda;
     if (parsedSinal !== null) estoqueUpdate.valor_sinal = parsedSinal;
     if (parsedVenda !== null) estoqueUpdate.valor_venda = parsedVenda;
+    if (eh0kmVenda) estoqueUpdate.sellout = parseCurrencyInput(sellout) || 0;
     if (Object.keys(estoqueUpdate).length > 0) {
       if (motoIntNfe?.origem === 'estoque' && motoIntNfe?.estoque_moto_id) {
         // Filtra pelo id da moto (não por atendimento_venda_id): o contrato pode ser o
@@ -1925,11 +1930,13 @@ const ContratoDialog: React.FC<Props> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                       <InfoDisplay label="Valor do Sinal" value={valorSinal ? `R$ ${valorSinal}` : undefined} />
                       <InfoDisplay label="Valor da Venda" value={valorVenda ? `R$ ${valorVenda}` : undefined} valueClassName="text-primary" />
+                      {eh0kmVenda && sellout && <InfoDisplay label="Sellout" value={`R$ ${sellout}`} />}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <CurrencyField label="Valor do Sinal" value={valorSinal} onChange={setValorSinal} required />
                       <CurrencyField label="Valor da Venda" value={valorVenda} onChange={setValorVenda} required />
+                      {eh0kmVenda && <CurrencyField label="Sellout (não cobrado do cliente)" value={sellout} onChange={setSellout} />}
                     </div>
                   )}
                 </CardContent>

@@ -65,10 +65,10 @@ function aggregateKpis(vendidas: { m: ReturnType<typeof computeRowMetrics>; }[])
   let faturamentoPrevisto = 0, faturamentoRealizado = 0;
   let margemPrevista = 0, margemRealizada = 0, totalQV = 0;
   for (const { m } of vendidas) {
-    faturamentoPrevisto += m.quantoVende;
-    totalQV += m.quantoVende;
+    faturamentoPrevisto += m.quantoVende + m.sellout;
+    totalQV += m.quantoVende + m.sellout;
     faturamentoRealizado += m.fatReal;
-    margemPrevista += m.quantoVende - m.valorFechamento;
+    margemPrevista += m.quantoVende + m.sellout - m.valorFechamento;
     // KPI original: sempre +445 (não condicional), portanto reconstruímos a margemRealizada com 445 fixo
     // margemRealizada_kpi = fatReal - (valorFechamento + 445 + custo_oficina_exec + custo_processo + custo_op_loja)
     // = margemRealizada_row + taxa_fixa_row - 445
