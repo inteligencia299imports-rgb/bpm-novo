@@ -56,7 +56,7 @@ interface EstoqueRow {
   id: string; atendimento_venda_id: string | null; avaliacao_id: string | null;
   tipo: string | null; marca: string | null; modelo: string | null; placa: string | null;
   preco: number | null; preco_acao: number | null; valor_venda: number | null; data_venda: string | null;
-  valor_custo?: number | null; chassi?: string | null; icms_st_valor_retido?: number | null;
+  valor_custo?: number | null; /** 0km: incentivo da montadora — só entra nas margens. */ sellout?: number | null; chassi?: string | null; icms_st_valor_retido?: number | null;
   /** 0km: 'nova' | 'test_ride' (estoque_motos_novas.tipo). */
   tipo_unidade?: string | null;
   updated_at: string | null; created_at: string | null;
@@ -225,6 +225,8 @@ export interface RowMetrics {
   tipo: string; modelo: string; placa: string;
   quantoVende: number; valorFechamento: number; valorVenda: number;
   margemPrevista: number; pctMargemPrevista: number;
+  /** Sellout (0km): já somado em margens/fatReal; nunca no valor da venda. */
+  sellout: number;
   margemOficina: number; abatimentos: number;
   margemRealizada: number; pctMargemRealizada: number;
   fatReal: number;
@@ -273,8 +275,10 @@ export function computeRowMetrics(atend: AtendimentoRow, idx: ShowroomIndexes, m
   // então o bônus abatia o fechamento). O bônus só soma no líquido do contrato.
 
   const taxaFixa = ['propria', 'convertida'].includes(tipo) ? 445 : 0;
-  const fatReal = valorVendaReal + (costs.custo_prev_cliente - costs.custo_real_cliente) + (costs.custo_oficina_loja_prev - costs.custo_oficina_loja_exec);
-  const margemPrevista = quantoVende - valorFechamento;
+  // Sellout (0km): receita da montadora, soma só na margem — nunca no valor cobrado/NF.
+  const sellout = Number(estoque?.sellout || 0);
+  const fatReal = valorVendaReal + sellout + (costs.custo_prev_cliente - costs.custo_real_cliente) + (costs.custo_oficina_loja_prev - costs.custo_oficina_loja_exec);
+  const margemPrevista = quantoVende + sellout - valorFechamento;
   const margemOficina = (costs.custo_prev_cliente - costs.custo_real_cliente) + (costs.custo_oficina_loja_prev - costs.custo_oficina_loja_exec);
 
   // Abatimentos só aplicam quando a transferência foi para a Loja (ou tipo sem transferência: consignada/ducati/etc não têm)
@@ -293,7 +297,8 @@ export function computeRowMetrics(atend: AtendimentoRow, idx: ShowroomIndexes, m
     quantoVende: round2(quantoVende), valorFechamento: round2(valorFechamento),
     valorVenda: round2(valorVendaReal),
     margemPrevista: round2(margemPrevista),
-    pctMargemPrevista: quantoVende > 0 ? round4(margemPrevista / quantoVende) : 0,
+    pctMargemPrevista: quantoVende + sellout > 0 ? round4(margemPrevista / (quantoVende + sellout)) : 0,
+    sellout: round2(sellout),
     margemOficina: round2(margemOficina), abatimentos: round2(abatimentos),
     margemRealizada: round2(margemRealizada),
     pctMargemRealizada: fatReal > 0 ? round4(margemRealizada / fatReal) : 0,
