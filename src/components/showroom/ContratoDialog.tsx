@@ -304,7 +304,11 @@ const ContratoDialog: React.FC<Props> = ({
   // do veículo, e o DETRAN rejeita a transferência depois — trava a emissão
   // até os dados estarem completos (ver estoque > "Dados Fiscais (NF-e)").
   const veicProdFaltando = eh0kmVenda ? pendenciasVeicProd(estItemNfe) : [];
-  const veicProdBloqueado = eh0kmVenda && veicProdFaltando.length > 0;
+  // Moto 0km sem NF-e de entrada no sistema (exceção por chassi, 2026-11-30): emite sem
+  // exigir os dados fiscais do veículo nem o ICMS-ST retido (a NF sai com valor aproximado).
+  const CHASSIS_SEM_NF_ENTRADA = ['95V7K00AASM000078'];
+  const semNfEntradaLiberada = eh0kmVenda && CHASSIS_SEM_NF_ENTRADA.includes(String(estItemNfe?.chassi ?? '').toUpperCase());
+  const veicProdBloqueado = eh0kmVenda && veicProdFaltando.length > 0 && !semNfEntradaLiberada;
   // Após a NF-e de venda autorizada, volta para a tela de Pós-Venda.
   const nfe = useNfeCompra(atendimento.id, open, tipoVenda, 'atendimento', () => {
     if (ehNfe) setTimeout(() => onOpenChange(false), 1200);
@@ -1590,7 +1594,7 @@ const ContratoDialog: React.FC<Props> = ({
   // emitir-nfe-compra, listadas antes do clique (igual às da proposta). As de
   // produção só valem para o botão "NF-e (Produção)".
   // Moto 0km: produção exige os valores de ICMS-ST retido (da NF de entrada).
-  const stRetidoOk = !eh0kmVenda || (
+  const stRetidoOk = !eh0kmVenda || semNfEntradaLiberada || (
     parseCurrencyInput(stBcRetido) > 0 &&
     parseCurrencyInput(stValorSubstituto) > 0 &&
     parseCurrencyInput(stValorRetido) > 0
