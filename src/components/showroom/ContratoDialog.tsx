@@ -1103,6 +1103,27 @@ const ContratoDialog: React.FC<Props> = ({
     }
   };
 
+  // Sellout é dado só de margem (fora da NF e da cobrança): pode ser incluído/editado em qualquer
+  // etapa, inclusive com a NF-e emitida e o contrato travado. Grava direto no estoque da 0km.
+  const [salvandoSellout, setSalvandoSellout] = useState(false);
+  const salvarSelloutIsolado = async () => {
+    if (!eh0kmVenda) return;
+    setSalvandoSellout(true);
+    const valor = parseCurrencyInput(sellout) || 0;
+    const q = supabase.from('estoque_motos_novas').update({ sellout: valor } as any);
+    const r = await (motoIntNfe?.origem === 'estoque' && motoIntNfe?.estoque_moto_id
+      ? q.eq('id', motoIntNfe.estoque_moto_id)
+      : q.eq('atendimento_venda_id', atendimento.id)).select('id');
+    setSalvandoSellout(false);
+    if (r.error || (r.data?.length ?? 0) === 0) {
+      console.error('[contrato] Falha ao gravar Sellout', r.error);
+      toast.error('Não foi possível salvar o Sellout. Avise um gerente.');
+      return;
+    }
+    toast.success('Sellout salvo');
+    onSaved?.();
+  };
+
   const handleSave = async () => {
     const id = await saveContrato();
     if (id) {
@@ -1929,7 +1950,14 @@ const ContratoDialog: React.FC<Props> = ({
                   {soLeitura ? (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                       <InfoDisplay label="Valor do Sinal" value={valorSinal ? `R$ ${valorSinal}` : undefined} />
-                      {eh0kmVenda && sellout && <InfoDisplay label="Sellout" value={`R$ ${sellout}`} />}
+                      {eh0kmVenda && (
+                        <div className="space-y-2">
+                          <CurrencyField label="Sellout" value={sellout} onChange={setSellout} />
+                          <Button size="sm" variant="outline" onClick={salvarSelloutIsolado} disabled={salvandoSellout}>
+                            <Save className="h-4 w-4 mr-1" />{salvandoSellout ? 'Salvando...' : 'Salvar Sellout'}
+                          </Button>
+                        </div>
+                      )}
                       <InfoDisplay label="Valor da Venda" value={valorVenda ? `R$ ${valorVenda}` : undefined} valueClassName="text-primary" />
                     </div>
                   ) : (
