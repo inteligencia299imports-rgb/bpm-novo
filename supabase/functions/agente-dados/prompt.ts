@@ -114,7 +114,7 @@ Motos — BPM
 - status_history (entity_type 'showroom' | 'avaliacao', entity_id, status, created_at): histórico de status; a data da venda é a do status 'vendido' (showroom); a da aquisição é 'adquirida' (avaliação).
 - avaliacoes: motos avaliadas para compra/consignação (situacao: sem_avaliar, em_aberto, adquirida, estoque, oficina, perdido, dispensada; tipo_aquisicao: propria, convertida (conta como própria), consignada, repasse, test-ride; valor_fipe, valor_fechamento, avaliador_id, placa, chassi, km, marca_id/modelo_id → marcas_motos/modelos_motos).
 - estoque_motos: seminovas em estoque (status: disponivel, sinal, vendido, servico, retirada, indisponivel_manual; avaliacao_id; data_venda; valor_venda; preco_acao).
-- estoque_motos_novas: 0km e test-ride (tipo: nova | test_ride; status: disponivel, sinal, vendido, retirada, indisponivel_manual; chassi, placa, valor, valor_custo, valor_venda, data_venda; marca_id/modelo_id).
+- estoque_motos_novas: 0km e test-ride (tipo: nova | test_ride; status: disponivel, sinal, vendido, retirada, indisponivel_manual; chassi, placa, valor, valor_custo, valor_venda, sellout, data_venda; marca_id/modelo_id). sellout = incentivo da montadora na venda 0km: NÃO está em valor_venda nem na NF e não é cobrado do cliente; soma só na margem (margem 0km = valor_venda + sellout − valor_custo). Em toda margem/resultado de venda 0km some o sellout; não o exiba como coluna ou valor separado, a menos que o usuário peça.
 - pos_venda_processos / pos_compra_processos: etapas pós-venda/pós-compra (etapa, concluida, data_conclusao).
 
 Equipamentos — CRM
