@@ -945,6 +945,19 @@ async function aplicarCancelamento(
     }
   }
 
+  // Cancelar a NF-e de venda desfaz o avanço acima, se o card ainda estiver só em
+  // "Em Andamento" por causa dela (nenhuma outra etapa do Pós-Venda concluída).
+  if (cfg.keyBy === 'atendimento' && cfg.statusEntity === 'pos_venda' && cfg.etapa === 'NF-E DE VENDA') {
+    const { count: outrasConcluidas } = await admin.from('pos_venda_processos')
+      .select('id', { count: 'exact', head: true })
+      .eq('atendimento_id', entityId).eq('concluida', true).neq('etapa', 'NF-E DE VENDA');
+    if (!outrasConcluidas) {
+      await admin.from('atendimentos_motos')
+        .update({ pos_venda_status: 'em_aberto' })
+        .eq('id', entityId).eq('pos_venda_status', 'em_andamento');
+    }
+  }
+
   // Cancelar a ENTRADA de uma transferência de estoque (dentro das 24h)
   // devolve a moto pra empresa/loja de ORIGEM — mesmo efeito que a devolução
   // pós-24h já faz (ver bloco de devolucao_transferencia/
@@ -1179,6 +1192,16 @@ async function registrarPosAutorizacao(
     if (['aprovada', 'em_aberto', 'contrato_assinado', 'cadastro_nbs', null, undefined].includes(avStatus?.[cfg.avStatusField] ?? null)) {
       await admin.from('avaliacoes').update({ [cfg.avStatusField]: cfg.avStatusEmAndamento }).eq('id', entityId);
     }
+  }
+
+  // Venda: emitir a NF-e de venda também é uma etapa do Pós-Venda. Tira o card de
+  // "Em Aberto" (vai para "Em Andamento"); não mexe em quem já avançou (doc. com
+  // despachante, concluído...). Antes só avançava ao salvar o Processo à mão.
+  if (cfg.keyBy === 'atendimento' && cfg.statusEntity === 'pos_venda' && cfg.etapa === 'NF-E DE VENDA') {
+    await admin.from('atendimentos_motos')
+      .update({ pos_venda_status: 'em_andamento' })
+      .eq('id', entityId)
+      .or('pos_venda_status.is.null,pos_venda_status.eq.em_aberto');
   }
 
   // Compra que sucede uma devolução simbólica (transformação de consignação em
