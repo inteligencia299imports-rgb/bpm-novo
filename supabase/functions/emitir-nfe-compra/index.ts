@@ -946,15 +946,16 @@ async function aplicarCancelamento(
   }
 
   // Cancelar a NF-e de venda desfaz o avanço acima, se o card ainda estiver só em
-  // "Em Andamento" por causa dela (nenhuma outra etapa do Pós-Venda concluída).
+  // "Em Andamento" por causa dela (nenhuma outra etapa do processo concluída).
   if (cfg.keyBy === 'atendimento' && cfg.statusEntity === 'pos_venda' && cfg.etapa === 'NF-E DE VENDA') {
     const { count: outrasConcluidas } = await admin.from('pos_venda_processos')
       .select('id', { count: 'exact', head: true })
       .eq('atendimento_id', entityId).eq('concluida', true).neq('etapa', 'NF-E DE VENDA');
     if (!outrasConcluidas) {
+      const campo = await campoStatusDaVenda(admin, entityId);
       await admin.from('atendimentos_motos')
-        .update({ pos_venda_status: 'em_aberto' })
-        .eq('id', entityId).eq('pos_venda_status', 'em_andamento');
+        .update({ [campo]: 'em_aberto' })
+        .eq('id', entityId).eq(campo, 'em_andamento');
     }
   }
 
@@ -1131,6 +1132,17 @@ async function limparNfeHomologacao(
   return ids.length;
 }
 
+/**
+ * Coluna do card da venda: moto consignada vendida aparece na Intermediação (Parte 1,
+ * `intermediacao_parte1_status`); as demais (própria seminova, 0km, externa) no Pós-Venda
+ * (`pos_venda_status`).
+ */
+async function campoStatusDaVenda(admin: any, atendimentoId: string): Promise<'intermediacao_parte1_status' | 'pos_venda_status'> {
+  const { data: em } = await admin.from('estoque_motos')
+    .select('avaliacao:avaliacao_id(tipo_aquisicao)').eq('atendimento_venda_id', atendimentoId).limit(1).maybeSingle();
+  return (em?.avaliacao as any)?.tipo_aquisicao === 'consignada' ? 'intermediacao_parte1_status' : 'pos_venda_status';
+}
+
 async function registrarPosAutorizacao(
   admin: any,
   cfg: OperacaoConfig,
@@ -1194,14 +1206,15 @@ async function registrarPosAutorizacao(
     }
   }
 
-  // Venda: emitir a NF-e de venda também é uma etapa do Pós-Venda. Tira o card de
-  // "Em Aberto" (vai para "Em Andamento"); não mexe em quem já avançou (doc. com
-  // despachante, concluído...). Antes só avançava ao salvar o Processo à mão.
+  // Venda: emitir a NF-e de venda também é uma etapa do processo (Pós-Venda ou Intermediação
+  // Parte 1). Tira o card de "Em Aberto" (vai para "Em Andamento"); não mexe em quem já
+  // avançou (doc. com despachante, concluído...). Antes só avançava ao salvar o Processo à mão.
   if (cfg.keyBy === 'atendimento' && cfg.statusEntity === 'pos_venda' && cfg.etapa === 'NF-E DE VENDA') {
+    const campo = await campoStatusDaVenda(admin, entityId);
     await admin.from('atendimentos_motos')
-      .update({ pos_venda_status: 'em_andamento' })
+      .update({ [campo]: 'em_andamento' })
       .eq('id', entityId)
-      .or('pos_venda_status.is.null,pos_venda_status.eq.em_aberto');
+      .or(`${campo}.is.null,${campo}.eq.em_aberto`);
   }
 
   // Compra que sucede uma devolução simbólica (transformação de consignação em
