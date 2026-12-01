@@ -1929,14 +1929,14 @@ const ContratoDialog: React.FC<Props> = ({
                   {soLeitura ? (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                       <InfoDisplay label="Valor do Sinal" value={valorSinal ? `R$ ${valorSinal}` : undefined} />
-                      <InfoDisplay label="Valor da Venda" value={valorVenda ? `R$ ${valorVenda}` : undefined} valueClassName="text-primary" />
                       {eh0kmVenda && sellout && <InfoDisplay label="Sellout" value={`R$ ${sellout}`} />}
+                      <InfoDisplay label="Valor da Venda" value={valorVenda ? `R$ ${valorVenda}` : undefined} valueClassName="text-primary" />
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className={`grid grid-cols-1 gap-4 ${eh0kmVenda ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                       <CurrencyField label="Valor do Sinal" value={valorSinal} onChange={setValorSinal} required />
+                      {eh0kmVenda && <CurrencyField label="Sellout" value={sellout} onChange={setSellout} />}
                       <CurrencyField label="Valor da Venda" value={valorVenda} onChange={setValorVenda} required />
-                      {eh0kmVenda && <CurrencyField label="Sellout (não cobrado do cliente)" value={sellout} onChange={setSellout} />}
                     </div>
                   )}
                 </CardContent>
