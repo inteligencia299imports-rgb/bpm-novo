@@ -148,12 +148,6 @@ function stRetidoDoXmlEntrada(xml: string): { bc: number; subst: number; ret: nu
   return { bc, subst: subst ?? 0, ret };
 }
 
-// Motos 0km sem NF-e de entrada no BPM (chegaram por importação do estoque, a nota
-// de entrada da fábrica não está no sistema). Pedido do usuário, 2026-11-30: emitir a
-// venda mesmo assim — sem os valores de ICMS-ST retido, a NF sai com valor aproximado
-// sobre a venda. Exceção por chassi, não por regra: não vale para as demais motos.
-const CHASSIS_SEM_NF_ENTRADA = new Set(['95V7K00AASM000078']);
-
 type Operacao = 'compra' | 'consignacao' | 'devolucao_consignacao' | 'devolucao_consignacao_transf' | 'venda_seminova' | 'venda_0km' | 'transferencia' | 'transferencia_saida' | 'transferencia_entrada' | 'transferencia_saida_0km' | 'transferencia_entrada_0km' | 'devolucao_compra' | 'devolucao_venda_seminova' | 'devolucao_venda_0km' | 'devolucao_transferencia' | 'devolucao_transferencia_0km';
 
 // Operação original -> operação de devolução (undo pós-24h, ver CancelarNfeDialog
@@ -3428,8 +3422,7 @@ Deno.serve(async (req) => {
   // Venda 0km com CST 60 em PRODUÇÃO: exige os valores de ICMS-ST retido
   // anteriormente (transcritos da NF de entrada da moto). Sem eles a NF sairia
   // com valor aproximado sobre a venda — não fiel.
-  if (ehVenda && ehVenda0km && ambiente === 'producao' && String(regraIcms?.situacao_tributaria) === '60'
-      && !CHASSIS_SEM_NF_ENTRADA.has(String(estoqueMoto?.moto_nova?.chassi ?? '').toUpperCase())) {
+  if (ehVenda && ehVenda0km && ambiente === 'producao' && String(regraIcms?.situacao_tributaria) === '60') {
     const mn = estoqueMoto?.moto_nova ?? {};
     const n = (v: unknown) => Number(v ?? 0);
     if (n(mn.icms_st_bc_retido) <= 0 || n(mn.icms_st_valor_substituto) <= 0 || n(mn.icms_st_valor_retido) <= 0) {
