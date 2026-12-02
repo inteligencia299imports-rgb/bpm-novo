@@ -8,6 +8,8 @@ import type { Conversa } from './whatsapp.ts';
 import { base64 } from './whatsapp.ts';
 import { gerarExcel, gerarPdf, nomeArquivo } from './arquivos.ts';
 import { gerarManual, nomeManual, type ManualSpec } from './manual.ts';
+import { montarSvg, type GraficoSpec } from './grafico.ts';
+import { svgParaPng } from './grafico_png.ts';
 
 const MODELO = Deno.env.get('AGENTE_MODELO') ?? 'claude-opus-5-5';
 const MAX_VOLTAS = 14; // chamadas ao modelo por pergunta
@@ -55,6 +57,29 @@ const ferramentas: Anthropic.Tool[] = [
         sql: { type: 'string', description: 'Consulta SELECT/WITH única, com aliases legíveis em português.' },
       },
       required: ['formato', 'titulo', 'sql'],
+    },
+  },
+  {
+    name: 'gerar_grafico',
+    description:
+      'Gera um GRÁFICO DE DADOS em imagem (barras, barras horizontais, linha ou pizza) a partir de uma consulta SELECT e envia ao usuário desta conversa. Os valores vêm da consulta (você não digita números). Só para dados do negócio: nunca desenhos, fotos, logos ou imagens genéricas. O visual segue o tema do sistema dos dados (BPM, CRM, OFC, SISFIN, MINI, HCM, PONTO); dados de mais de um sistema ou dúvida: "cerebro".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        titulo: { type: 'string', description: 'Título curto do gráfico (ex.: "Vendas por loja").' },
+        subtitulo: { type: 'string', description: 'Período e recorte (ex.: "Novembro/2026 · todas as lojas").' },
+        tipo: {
+          type: 'string', enum: ['barras', 'barras_horizontais', 'linha', 'pizza'],
+          description: 'barras = comparar poucas categorias; barras_horizontais = ranking ou nomes longos; linha = evolução no tempo; pizza = composição de um total (até 8 fatias).',
+        },
+        sql: { type: 'string', description: 'Consulta SELECT/WITH única, já agregada e ordenada (até 40 linhas; no tempo, em ordem cronológica; ranking, do maior para o menor).' },
+        coluna_rotulo: { type: 'string', description: 'Coluna do SELECT com as categorias (loja, mês, vendedor...). Datas ISO viram dd/mm/aaaa; primeiro dia do mês vira mmm/aa.' },
+        colunas_valor: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 4, description: 'Colunas numéricas (séries). Pizza usa só a primeira.' },
+        nomes_series: { type: 'array', items: { type: 'string' }, description: 'Nomes de exibição das séries, na mesma ordem (ex.: "Vendas", "Meta").' },
+        formato: { type: 'string', enum: ['moeda', 'numero', 'percentual'], description: 'moeda = R$; percentual = valores já em % (12,5 = 12,5%).' },
+        sistema: { type: 'string', enum: ['bpm', 'crm', 'ofc', 'sisfin', 'mini', 'hcm', 'ponto', 'cerebro'], description: 'Tema visual (ver descrição da ferramenta).' },
+      },
+      required: ['titulo', 'tipo', 'sql', 'coluna_rotulo', 'colunas_valor', 'sistema'],
     },
   },
   {
@@ -331,6 +356,36 @@ export async function rodarAgente(opts: {
             );
             r.arquivos.push({ formato, titulo, linhas: linhas.length });
             resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: `Arquivo ${formato.toUpperCase()} enviado com ${linhas.length} registros${cortado ? ' (limitado a 2.000)' : ''}.` });
+          }
+        } else if (bloco.name === 'gerar_grafico') {
+          const sql = String(inp.sql ?? '');
+          const spec: GraficoSpec = {
+            titulo: String(inp.titulo ?? 'Gráfico').slice(0, 120),
+            subtitulo: inp.subtitulo ? String(inp.subtitulo).slice(0, 160) : undefined,
+            tipo: (['barras', 'barras_horizontais', 'linha', 'pizza'].includes(inp.tipo) ? inp.tipo : 'barras') as GraficoSpec['tipo'],
+            coluna_rotulo: String(inp.coluna_rotulo ?? ''),
+            colunas_valor: (Array.isArray(inp.colunas_valor) ? inp.colunas_valor : []).map(String).slice(0, 4),
+            nomes_series: Array.isArray(inp.nomes_series) ? inp.nomes_series.map((x: unknown) => String(x).slice(0, 40)) : undefined,
+            formato: (['moeda', 'numero', 'percentual'].includes(inp.formato) ? inp.formato : 'numero') as GraficoSpec['formato'],
+            sistema: (['bpm', 'crm', 'ofc', 'sisfin', 'mini', 'hcm', 'ponto', 'cerebro'].includes(inp.sistema) ? inp.sistema : 'cerebro') as GraficoSpec['sistema'],
+          };
+          if (r.arquivos.filter((a) => a.formato === 'grafico').length >= 4) throw new Error('limite de 4 gráficos por pergunta');
+          const linhas = await consultar(db, sql, rh, chave);
+          r.consultas.push({ objetivo: `gráfico: ${spec.titulo}`, sql, linhas: linhas.length, ms: Date.now() - t0 });
+          if (!linhas.length) {
+            resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: 'A consulta não retornou registros; nenhum gráfico foi enviado.' });
+          } else {
+            let png: Uint8Array;
+            try {
+              png = await svgParaPng(montarSvg(spec, linhas).svg);
+            } catch (e) {
+              // Erro de dados/forma (coluna inexistente, categorias demais...): o modelo corrige e tenta de novo.
+              resultados.push({ type: 'tool_result', tool_use_id: bloco.id, is_error: true, content: `Não foi possível montar o gráfico: ${String((e as Error).message ?? e).slice(0, 300)}` });
+              continue;
+            }
+            await conversa.imagem(base64(png), 'image/png', spec.titulo);
+            r.arquivos.push({ formato: 'grafico', titulo: spec.titulo, linhas: linhas.length });
+            resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: 'Gráfico enviado. Se couber, acrescente no máximo uma frase com o principal achado do gráfico (ex.: o maior valor e a diferença para o seguinte); sem repetir todos os números.' });
           }
         } else if (bloco.name === 'gerar_manual') {
           const spec = inp as ManualSpec;
