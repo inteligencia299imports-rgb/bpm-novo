@@ -85,6 +85,7 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
   const [historico, setHistorico] = useState<any[]>([]);
   const [historicoLoading, setHistoricoLoading] = useState(true);
   const [cancelando, setCancelando] = useState(false);
+  const [transferindoRenave, setTransferindoRenave] = useState(false);
   const [confirmaCancelar, setConfirmaCancelar] = useState(false);
   const [dataEntrada, setDataEntrada] = useState('');
   const [cpfOperador, setCpfOperador] = useState('');
@@ -122,6 +123,8 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
 
   const renaveEntrouEstoque = !!estoque?.renave_id_estoque;
   const atpvEmitido = !!estoque?.renave_atpv_numero;
+  // Entrada feita pelo destinatário da NF da montadora, mas a transferência no RENAVE para a empresa dona falhou/pendente.
+  const transferenciaRenavePendente = renaveEntrouEstoque && /^(Transferência \(destino\)|Autorização \(origem\)|Não foi possível localizar o idEstoque)/.test(String(estoque?.renave_ultimo_erro || ''));
 
   // Reabrir a tela não garante que o `estoqueMoto` (prop, vindo do pai) esteja
   // atualizado — se o pai não recarregou a lista depois de uma emissão, a
@@ -242,10 +245,33 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
       }
       toast.success(`Entrada RENAVE OK — RENAVAM ${res?.estoque?.renavam ?? '—'}`);
       await Promise.all([recarregarEstoque(), carregarHistorico()]);
+      // Moto faturada pela montadora para outra empresa do grupo (ex.: FAG) e transferida depois:
+      // a entrada é feita pelo destinatário da NF; em seguida o RENAVE transfere para a empresa dona.
+      if (res?.precisa_transferir) await transferirRenave();
     } catch (e: any) {
       toast.error(e?.message || 'Erro ao chamar o RENAVE');
     } finally {
       setEntrandoEstoque(false);
+    }
+  };
+
+  const transferirRenave = async () => {
+    if (!emnId) return;
+    setTransferindoRenave(true);
+    try {
+      const { data: res, error } = await supabase.functions.invoke('renave', {
+        body: { acao: 'transferencia-entre-estabelecimentos', estoque_moto_nova_id: emnId, cpf_operador: cpfEnviado },
+      });
+      if (error || (res && res.error)) {
+        toast.error(res?.error || await extrairErroFuncao(error, 'Falha na transferência entre estabelecimentos'));
+      } else {
+        toast.success('Transferência no RENAVE concluída — moto no estoque da empresa dona.');
+      }
+      await Promise.all([recarregarEstoque(), carregarHistorico()]);
+    } catch (e: any) {
+      toast.error(e?.message || 'Erro ao chamar o RENAVE');
+    } finally {
+      setTransferindoRenave(false);
     }
   };
 
@@ -449,6 +475,18 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
             <CardTitle className="text-sm flex items-center gap-2"><FileText className="h-4 w-4 text-primary" /> Emitir ATPV-e</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
+            {transferenciaRenavePendente && (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+                <p className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  A moto entrou no RENAVE pela empresa da NF da montadora e falta transferi-la para a empresa dona. Última tentativa: {estoque?.renave_ultimo_erro}
+                </p>
+                <Button size="sm" variant="outline" className="gap-2" disabled={transferindoRenave || !cpfEnviadoValido} onClick={transferirRenave}>
+                  {transferindoRenave ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackagePlus className="h-4 w-4" />}
+                  Concluir transferência no RENAVE
+                </Button>
+              </div>
+            )}
             {!nfLoading && !nfAutorizada && (
               <span className="flex items-center gap-2 text-sm text-amber-600">
                 <AlertTriangle className="h-4 w-4" />
@@ -469,7 +507,7 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
             )}
             <Button
               className="w-full gap-2"
-              disabled={emitindo || funcionarioLoading || !nfAutorizada || !cpfEnviadoValido}
+              disabled={emitindo || funcionarioLoading || !nfAutorizada || !cpfEnviadoValido || transferenciaRenavePendente}
               onClick={emitir}
             >
               {emitindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
