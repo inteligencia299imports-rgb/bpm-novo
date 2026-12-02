@@ -452,9 +452,18 @@ Deno.serve(async (req) => {
       const valorCompra = Number(body.valor_compra ?? nfCompra.valor_total ?? tag(xml, 'vNF') ?? 0);
       if (!valorCompra) return json({ error: 'valorCompra não determinado.' }, 409);
 
+      // A entrada em estoque é do DESTINATÁRIO da NF da montadora, não de quem é o dono atual da
+      // moto: moto faturada para a FAG e depois transferida para a FLN/POA entra no RENAVE pela
+      // FAG (certificado dela) e só então é transferida (passo 'transferencia-entre-estabelecimentos').
+      // Achado real 2026-12-02 (chassi 95V7G00AATM000027): entrada pelo certificado da FLN era
+      // recusada ("CNPJ do estabelecimento não é o CNPJ do destinatário da nota fiscal").
+      const cnpjDono = await cnpjDaEmpresa(admin, emn.empresa_id);
+      const cnpjDestNf = (xml.match(/<dest>[\s\S]*?<CNPJ>(\d{14})<\/CNPJ>/i) || [])[1] ?? null;
+      const precisaTransferir = !!cnpjDestNf && !!cnpjDono && cnpjDestNf !== String(cnpjDono).replace(/\D/g, '');
+
       const ctx: RenaveLogCtx = {
         admin, operacao: acao, chassi, estoqueMotoNovaId: emnId, usuarioId: caller.id,
-        cnpjEstabelecimento: await cnpjDaEmpresa(admin, emn.empresa_id),
+        cnpjEstabelecimento: cnpjDestNf || cnpjDono,
       };
 
       const r = await entrarEstoqueZeroKm({
@@ -579,7 +588,7 @@ Deno.serve(async (req) => {
         if (nf.status >= 400) console.warn('renave notas-fiscais COMPRA:', erroRenave(nf));
       }
 
-      return json({ ok: true, estoque: est });
+      return json({ ok: true, estoque: est, precisa_transferir: precisaTransferir });
     }
 
     // ------ TRANSFERÊNCIA DE ESTOQUE 0KM ENTRE ESTABELECIMENTOS DO GRUPO ------
