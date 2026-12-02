@@ -76,7 +76,7 @@ interface Props {
 }
 
 const PosCompraProcessoDialog: React.FC<Props> = ({ open, onOpenChange, avaliacaoId, onStatusChanged, onEmitirNfe, onAbrirEntradaRenave }) => {
-  const { userName } = useAuth();
+  const { user, userName } = useAuth();
   const [etapas, setEtapas] = useState<EtapaData[]>(
     ETAPAS.map(e => ({ etapa: e, concluida: false, data_conclusao: null, destino_transferencia: null }))
   );
@@ -415,6 +415,7 @@ const PosCompraProcessoDialog: React.FC<Props> = ({ open, onOpenChange, avaliaca
       const { error: persistError } = await persistChecklistRows({
         table: 'pos_compra_processos',
         rows,
+        historico: { entityType: 'pos_compra', entityId: avaliacaoId, userId: user?.id ?? null, userName: userName || user?.email || null },
       });
 
       if (persistError) {
