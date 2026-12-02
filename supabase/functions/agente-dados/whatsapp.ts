@@ -69,6 +69,15 @@ export function conversaCom(numero: string) {
         text: legenda ?? '',
       });
     },
+    /** Imagem (gráfico) em base64, com legenda opcional. */
+    async imagem(base64: string, mimetype: string, legenda?: string) {
+      await post('/send/media', {
+        number: numero,
+        type: 'image',
+        file: `data:${mimetype};base64,${base64}`,
+        text: legenda ?? '',
+      });
+    },
     async digitando() {
       try { await post('/message/presence', { number: numero, presence: 'composing', delay: 3000 }); } catch { /* opcional */ }
     },
