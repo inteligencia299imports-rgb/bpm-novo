@@ -30,7 +30,7 @@ import {
   clienteAutenticado, pendentesEntrada, entrarEstoqueZeroKm, entrarEstoque, enviarNotaFiscal,
   consultarEstoque, consultarVeiculoPorChassi, listarEstoques, municipios, sairEstoqueZeroKm, pdfAtpvPorChassi,
   enviarAssinaturaAtpv, entrarEstoqueVeiculoProprio, consultarCrlve, termoEntradaEstoque, cancelarEstoque, erroRenave,
-  sairEstoque, termoSaidaEstoque, cancelarSaidaEstoque, aptidaoVeiculoEstoque,
+  sairEstoque, termoSaidaEstoque, cancelarSaidaEstoque, cancelarSaidaEstoqueZeroKm, aptidaoVeiculoEstoque,
   autorizarTransferenciaZeroKm, transferirEntreEstabelecimentosZeroKm, consultarAutorizacoesTransferencia,
   type RenaveLogCtx, type EnvioAssinaturaAtpv, type EntradaEstoque, type EntradaVeiculoProprio,
 } from './renave.ts';
@@ -1539,7 +1539,7 @@ Deno.serve(async (req) => {
       };
       const ctxSemLog: RenaveLogCtx = { ...ctx, admin: undefined };
 
-      const r = await cancelarSaidaEstoque({
+      const r = await cancelarSaidaEstoqueZeroKm({
         idEstoque: emn.renave_id_estoque,
         dataCancelamentoSaidaEstoque: brasiliaNaiveIso().slice(0, 10),
         cpfOperadorResponsavel: cpfOperador,

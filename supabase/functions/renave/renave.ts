@@ -573,6 +573,12 @@ export interface CancelamentoSaida {
 export const cancelarSaidaEstoque = (c: CancelamentoSaida, ctx?: RenaveLogCtx) =>
   call('POST', '/api/solicitacoes-cancelamento-saida-estoque', { body: c, ctx });
 
+// Cancelamento de saída de 0km (catálogo #24): endpoint PRÓPRIO do zero km — o de seminova
+// (/api/solicitacoes-cancelamento-saida-estoque) responde 401 "No message available" pra 0km.
+// Corpo igual ao da seminova (best-effort: ajustar pelo erro real da SERPRO na 1ª chamada).
+export const cancelarSaidaEstoqueZeroKm = (c: CancelamentoSaida, ctx?: RenaveLogCtx) =>
+  call('POST', '/api/cancelamentos-saida-estoque-zero-km', { body: c, ctx });
+
 export const pdfAtpvPorChassi = (chassi: string, ctx?: RenaveLogCtx) =>
   call('GET', '/api/pdf-atpv', { query: { chassi }, ctx });
 
