@@ -1508,6 +1508,61 @@ Deno.serve(async (req) => {
       return json({ ok: true, estoque: est, atpv_numero: patch.renave_atpv_numero ?? null });
     }
 
+    // ------ CANCELAR ATPV-e / SAÍDA DE 0KM (ATPV-e emitido com dados errados) ------
+    // Só enquanto o Detran não transferiu pro comprador (a SERPRO recusa depois).
+    // A SERPRO gera um NOVO estoque CONFIRMADO (novo idEstoque): troca o id salvo e limpa
+    // os dados do ATPV-e/saída pra moto poder ter uma nova saída. A chamada fica em
+    // renave_chamadas (Histórico da tela do ATPV-e).
+    if (acao === 'saida-cancelar') {
+      const emnId: string = body.estoque_moto_nova_id;
+      const cpfOperador = body.cpf_operador ? String(body.cpf_operador).replace(/\D/g, '') : '';
+      if (!emnId) return json({ error: 'estoque_moto_nova_id é obrigatório' }, 400);
+      if (!cpfOperador) return json({ error: 'cpf_operador é obrigatório' }, 400);
+
+      const { data: emn } = await admin.from('estoque_motos_novas')
+        .select('id, chassi, renave_id_estoque, renave_atpv_numero, empresa_id').eq('id', emnId).maybeSingle();
+      if (!emn?.renave_id_estoque) return json({ error: 'Este 0km não tem entrada no RENAVE.' }, 409);
+      if (!emn.renave_atpv_numero) return json({ error: 'Este 0km não tem ATPV-e emitido para cancelar.' }, 409);
+
+      const ctx: RenaveLogCtx = {
+        admin, operacao: acao, chassi: emn.chassi, estoqueMotoNovaId: emnId, usuarioId: caller.id,
+        cnpjEstabelecimento: await cnpjDaEmpresa(admin, emn.empresa_id),
+      };
+      const ctxSemLog: RenaveLogCtx = { ...ctx, admin: undefined };
+
+      const r = await cancelarSaidaEstoque({
+        idEstoque: emn.renave_id_estoque,
+        dataCancelamentoSaidaEstoque: brasiliaNaiveIso().slice(0, 10),
+        cpfOperadorResponsavel: cpfOperador,
+      }, ctx);
+      if (r.status !== 201 && r.status !== 200) {
+        const msg = erroRenave(r);
+        await persistir(admin, emnId, { renave_ultimo_erro: `Cancelamento do ATPV-e falhou: ${msg}` });
+        return json({ error: msg, status: r.status, detalhe: r.body }, 422);
+      }
+
+      const b = r.body || {};
+      let novoId: number | null = b.saidaEstoque?.cancelamentoSaidaEstoque?.idEstoqueGeradoNoCancelamentoSaida
+        ?? (b.id && b.id !== emn.renave_id_estoque ? b.id : null);
+      if (!novoId && emn.chassi) {
+        try {
+          const le = await listarEstoques({ chassi: String(emn.chassi).toUpperCase(), estadoEstoque: 'CONFIRMADO' }, ctxSemLog);
+          const lista = Array.isArray(le.body) ? le.body : (Array.isArray(le.body?.content) ? le.body.content : []);
+          novoId = lista.find((x: any) => x?.id && x.id !== emn.renave_id_estoque)?.id ?? null;
+        } catch { /* best-effort */ }
+      }
+
+      await persistir(admin, emnId, {
+        renave_id_estoque: novoId ?? emn.renave_id_estoque,
+        renave_estado: 'CONFIRMADO',
+        renave_num_termo_saida: null,
+        renave_atpv_numero: null,
+        renave_atpv_url: null,
+        renave_ultimo_erro: novoId ? null : 'ATPV-e cancelado, mas o novo idEstoque gerado pela SERPRO não foi identificado — confira antes de uma nova saída.',
+      });
+      return json({ ok: true, novo_id_estoque: novoId, estoque: b });
+    }
+
     // ------ SAÍDA DE SEMINOVA (venda) — etapa "SAÍDA RENAVE" do Pós-Venda ------
     // Sequência (manual oficial, renave-ws/manual/solicitar-saida-estoque e
     // enviar-nota-fiscal-saida): 1 saída (/api/solicitacoes-saida-estoque,

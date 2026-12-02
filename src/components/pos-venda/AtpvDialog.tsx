@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  ArrowLeft, Bike, User, FileText, Loader2, ExternalLink, AlertTriangle, History, PackagePlus, CheckCircle2,
+  ArrowLeft, Bike, User, FileText, Loader2, ExternalLink, AlertTriangle, History, PackagePlus, CheckCircle2, XCircle,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -15,6 +15,10 @@ import { extrairErroFuncao } from '@/lib/edgeFunctionError';
 import { useAuth } from '@/contexts/AuthContext';
 import { validarCpf } from '@/lib/cpf';
 import StatusTimeline from '@/components/shared/StatusTimeline';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 /**
  * Emissão do ATPV-e de uma moto 0km (RENAVE / SERPRO) — última etapa do pós-venda.
@@ -52,6 +56,7 @@ const OPERACAO_LABEL: Record<string, string> = {
   entrada: 'Entrada em estoque',
   saida: 'Saída (ATPV-e)',
   'atpv-pdf': 'PDF do ATPV-e',
+  'saida-cancelar': 'ATPV-e cancelado',
 };
 
 // Uma "operação" lógica (ex.: 'saida') pode fazer várias chamadas HTTP
@@ -68,6 +73,7 @@ const ENDPOINT_LABEL: Record<string, string> = {
   '/api/notas-fiscais': 'Vínculo de nota fiscal',
   '/api/saidas-estoque-veiculo-zero-km': 'Saída (ATPV-e)',
   '/api/pdf-atpv': 'PDF do ATPV-e',
+  '/api/solicitacoes-cancelamento-saida-estoque': 'ATPV-e cancelado',
 };
 
 const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueMoto, onDone }) => {
@@ -78,6 +84,8 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
   const [estoque, setEstoque] = useState<any>(estoqueMoto);
   const [historico, setHistorico] = useState<any[]>([]);
   const [historicoLoading, setHistoricoLoading] = useState(true);
+  const [cancelando, setCancelando] = useState(false);
+  const [confirmaCancelar, setConfirmaCancelar] = useState(false);
   const [dataEntrada, setDataEntrada] = useState('');
   const [cpfOperador, setCpfOperador] = useState('');
   const [funcionarioCpf, setFuncionarioCpf] = useState<string | null>(null);
@@ -263,6 +271,29 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
     }
   };
 
+  const cancelarAtpv = async () => {
+    if (!emnId) return;
+    setCancelando(true);
+    try {
+      const { data: res, error } = await supabase.functions.invoke('renave', {
+        body: { acao: 'saida-cancelar', estoque_moto_nova_id: emnId, cpf_operador: cpfEnviado },
+      });
+      if (error || (res && res.error)) {
+        toast.error(res?.error || await extrairErroFuncao(error, 'Falha ao cancelar o ATPV-e'));
+        await Promise.all([recarregarEstoque(), carregarHistorico()]);
+        return;
+      }
+      toast.success('ATPV-e cancelado. Corrija os dados e emita um novo.');
+      await Promise.all([recarregarEstoque(), carregarHistorico()]);
+      onDone?.();
+    } catch (e: any) {
+      toast.error(e?.message || 'Erro ao chamar o RENAVE');
+    } finally {
+      setCancelando(false);
+      setConfirmaCancelar(false);
+    }
+  };
+
   if (!open) return null;
 
   const motoLabel = [estoque?.marca, estoque?.modelo].filter(Boolean).join(' ') || 'Moto 0km';
@@ -335,7 +366,56 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
         </Card>
       </div>
 
-      {atpvEmitido ? null : !renaveEntrouEstoque ? (
+      {atpvEmitido ? (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2"><XCircle className="h-4 w-4 text-destructive" /> Cancelar ATPV-e</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Use quando o ATPV-e saiu com dados errados. Só é possível enquanto o Detran não transferiu a moto para o comprador;
+              depois do cancelamento, corrija os dados e emita um novo ATPV-e. A NF-e de venda não é cancelada por aqui.
+            </p>
+            {!funcionarioLoading && !funcionarioCpf && (
+              <div className="max-w-[200px]">
+                <Label className="text-xs text-muted-foreground">CPF do Operador</Label>
+                <Input
+                  className={cn('mt-1', cpfOperador.length === 11 && !cpfOperadorValido && 'border-destructive text-destructive focus-visible:ring-destructive')}
+                  inputMode="numeric"
+                  value={formatCpfCnpj(cpfOperador)}
+                  onChange={(e) => setCpfOperador(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                  placeholder="000.000.000-00"
+                />
+              </div>
+            )}
+            <Button
+              variant="destructive"
+              className="w-full gap-2"
+              disabled={cancelando || funcionarioLoading || !cpfEnviadoValido}
+              onClick={() => setConfirmaCancelar(true)}
+            >
+              {cancelando ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
+              Cancelar ATPV-e
+            </Button>
+          </CardContent>
+          <AlertDialog open={confirmaCancelar} onOpenChange={setConfirmaCancelar}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Cancelar o ATPV-e Nº {estoque?.renave_atpv_numero}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  O ATPV-e perde a validade e a moto volta ao estoque no RENAVE. Se o Detran já transferiu a moto, a SERPRO recusa o cancelamento.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={cancelando}>Voltar</AlertDialogCancel>
+                <AlertDialogAction disabled={cancelando} onClick={(e) => { e.preventDefault(); cancelarAtpv(); }}>
+                  Cancelar ATPV-e
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </Card>
+      ) : !renaveEntrouEstoque ? (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2"><PackagePlus className="h-4 w-4 text-primary" /> Entrada RENAVE</CardTitle>
