@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Ban, Loader2, AlertTriangle, Undo2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import CartaCorrecaoDialog from '@/components/shared/CartaCorrecaoDialog';
 import { toast } from 'sonner';
 
 /**
@@ -55,7 +56,7 @@ const DEVOLUCAO_MAP: Record<string, { tipo: string; keyCol: 'avaliacao_id' | 'at
 // Saídas de transferência de estoque com NF-e de entrada correspondente (a devolução é feita na entrada).
 const OPERACOES_SAIDA_TRANSFERENCIA = new Set(['transferencia_saida', 'transferencia_saida_0km']);
 
-const CancelarNfeDialog: React.FC<{ nfe: NfeLike; className?: string }> = ({ nfe, className }) => {
+const CancelarNfeInner: React.FC<{ nfe: NfeLike; className?: string }> = ({ nfe, className }) => {
   const [open, setOpen] = useState(false);
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -322,6 +323,20 @@ const CancelarNfeDialog: React.FC<{ nfe: NfeLike; className?: string }> = ({ nfe
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </>
+  );
+};
+
+/**
+ * Cancelar / Devolver NF-e + "Carta Correção" (CC-e): a carta fica disponível em toda
+ * NF-e autorizada em produção, inclusive passadas as 24h do cancelamento.
+ */
+const CancelarNfeDialog: React.FC<{ nfe: NfeLike; className?: string }> = ({ nfe, className }) => {
+  const podeCarta = nfe.nfe?.status === 'processada' && nfe.nfe?.ambiente === 'producao' && !!nfe.nfe?.id;
+  return (
+    <>
+      <CancelarNfeInner nfe={nfe} className={className} />
+      {podeCarta && <CartaCorrecaoDialog nfeId={nfe.nfe!.id!} numero={nfe.nfe?.numero} className={className} />}
     </>
   );
 };
