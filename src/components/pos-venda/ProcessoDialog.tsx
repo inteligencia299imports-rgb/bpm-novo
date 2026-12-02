@@ -546,6 +546,13 @@ const ProcessoDialog: React.FC<Props> = ({
       const { error: persistError } = await persistChecklistRows({
         table: 'pos_venda_processos',
         rows,
+        historico: {
+          entityType: 'pos_venda',
+          entityId: atendimentoId,
+          userId: user?.id ?? null,
+          userName: userName || user?.email || null,
+          ignorarEtapas: etapas.filter(e => isNfEtapa(e.etapa)).map(e => e.etapa),
+        },
       });
 
       if (persistError) {

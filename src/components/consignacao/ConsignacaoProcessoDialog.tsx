@@ -52,7 +52,7 @@ interface Props {
 }
 
 const ConsignacaoProcessoDialog: React.FC<Props> = ({ open, onOpenChange, avaliacaoId, onStatusChanged, onEmitirNfe }) => {
-  const { userName } = useAuth();
+  const { user, userName } = useAuth();
   const [etapas, setEtapas] = useState<EtapaData[]>(
     ETAPAS.map(e => ({ etapa: e, concluida: false, data_conclusao: null }))
   );
@@ -266,6 +266,7 @@ const ConsignacaoProcessoDialog: React.FC<Props> = ({ open, onOpenChange, avalia
       const { error: persistError } = await persistChecklistRows({
         table: 'consignacao_processos',
         rows,
+        historico: { entityType: 'consignacao', entityId: avaliacaoId, userId: user?.id ?? null, userName: userName || user?.email || null },
       });
 
       if (persistError) {
