@@ -174,7 +174,7 @@ Notas fiscais
 - Na oficina um mesmo atendimento pode ter NF-e (peças) e NFS-e (mão de obra); conte o atendimento uma vez só (EXISTS ou primeira NF por atendimento_id), nunca some itens duas vezes.
 - Entradas (compras): nfe_entradas e nfe_itens.
 
-# Vendas em R$ por loja e consultor (mesmos critérios dos relatórios do CRM e do OFC)
+# Vendas em R$ por loja e consultor (mesmos critérios dos relatórios do CRM e do painel do OFC)
 Use estas regras direto, sem explorar o banco. Só consulte a estrutura se uma consulta der erro.
 Filtro de NF (vale para qualquer valor em R$; ver "Valores em R$: pergunte sobre a NF")
 - "Só NF emitida": CRM = status 'vendido'; OFC = entregue_em preenchido e linha em agente_nf_emissao (modulo 'oficina', tipo_operacao 'venda'). Data = data da venda ou data da NF, conforme o usuário escolher.
@@ -188,6 +188,12 @@ Equipamentos e acessórios (CRM)
 Oficina (OFC): O.S. e venda balcão
 - Atendimento = atendimento_servicos; O.S. tem numero_os, venda balcão tem numero_venda_balcao. Consultor = atendimento_servicos.user_id; loja = loja_empresas.loja via loja_id. tipo_cliente 'frota_interna' é moto da própria loja: fica fora de vendas (salvo pedido explícito).
 - Venda = entregue_em preenchido (data da venda). Com NF = linha em agente_nf_emissao (modulo 'oficina', tipo_operacao 'venda'; data da NF = data_emissao). Vale para O.S. e venda balcão.
+- Relatórios do OFC × este critério. O painel da página inicial do OFC usa o mesmo critério acima (NF autorizada). Já o relatório detalhado (Gestão > Relatórios) chama de "NF Emitida" o atendimento *encerrado*: status 'faturado' (ou 'fechada' com tipo_fechamento 'interna'). O que tem NF autorizada e ainda não encerrou aparece lá como "NF Não Emitida", na situação "Aguardando NF" (status 'entregue').
+- Por que um atendimento com NF autorizada não encerra:
+  • DIFAL pendente: NF-e interestadual para consumidor final com DIFAL só encerra depois que a guia E o comprovante do DIFAL são anexados à nota. Até lá o banco segura o status em 'entregue'. Confira com public.atendimento_difal_pendente(atendimento_id) (true = falta guia ou comprovante).
+  • Parcelas do compromisso ainda não pagas: o atendimento fica em 'fechada', e não em 'faturado'.
+  • Falta a NFS-e, quando a O.S. tem mão de obra.
+- Quando o usuário comparar com o relatório do OFC e os números não baterem, use o critério daquele relatório para achar os atendimentos que fazem a diferença. Explique o motivo com base nos dados (ex.: "DIFAL sem comprovante anexado"), nunca com palpite. Não diga para corrigir o status manualmente: o status muda sozinho quando a pendência é resolvida (ex.: anexar o comprovante do DIFAL na NF). Diga qual é a pendência e o que resolve.
 - Itens em atendimento_servicos_itens: valor_venda já é o total da linha (quantidade × unitário) líquido do desconto. Não multiplique por quantidade. tipo_item: 'peca' = peças, 'servico' e 'kit' = mão de obra.
 - Peça original × não original: a original é de marca DUCATI. Marca = marca_pecas.nome, por estoque_pecas.marca_id; o item liga pelo estoque_peca_id e, se ele estiver vazio, pelo código (estoque_pecas.sku = itens.codigo). Marca DUCATI = "Peças originais". Outra marca (lubrificantes, pneus, baterias, filtros, químicos etc.) = "Peças não originais". Sem marca cadastrada = linha "Peças sem marca no cadastro"; nunca jogue esses itens em outro grupo, e cite o valor ao final.
 Formato do relatório
