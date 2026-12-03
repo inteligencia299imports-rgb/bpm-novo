@@ -7,7 +7,7 @@ import {
   abaixoDoNeutro, ESCALAS, type Item, montarPassos, opcoesDoPasso, type Passo, produtoDoItem,
   TEXTO_PEDIR_COMENTARIO, textoAbertura, textoAgradeceMotivo, textoFechamento, textoMotivo,
 } from './roteiro.ts';
-import { classificarComentarios, classificarSemIa, interpretarOpcao } from './ia.ts';
+import { analisarMensagem, classificarComentarios, classificarSemIa, interpretarOpcao } from './ia.ts';
 
 export interface LinhaFila {
   id: string; tabela: string; departamento: string; negociacao: string; loja: string; cidade: string;
@@ -230,8 +230,14 @@ async function textoDaEntrada(e: Entrada, db?: SupabaseClient, conversaId?: stri
   return null;
 }
 
-/** Espera (ms) depois da última mensagem do cliente antes de seguir, no texto livre. */
-const AGRUPAR_MS = 20_000;
+/**
+ * Espera (ms) depois da última mensagem do cliente antes de seguir, no texto livre: o cliente costuma
+ * mandar o relato em várias mensagens (e áudios), e o robô responde uma vez só, com tudo junto.
+ */
+const AGRUPAR_MS = 45_000;
+
+/** Horas depois do fechamento em que o robô ainda trata o que o cliente mandar (complemento). */
+export const JANELA_COMPLEMENTO_H = 24;
 
 /**
  * Junta as mensagens que o cliente mandou desde a última pergunta do robô (textos e áudios
@@ -251,6 +257,107 @@ async function textoAgrupado(db: SupabaseClient, conversaId: string, meuId: stri
     .map((t) => (t.startsWith('[áudio] ') ? t.slice(8).trim() : t))
     .filter((t) => t && !t.startsWith('['))
     .join(' ');
+}
+
+/** Espera o cliente parar de mandar mensagens e devolve tudo junto (null = há mensagem mais nova). */
+async function esperarFimDasMensagens(db: SupabaseClient, c: any, e: Entrada, proprio: string): Promise<string | null> {
+  await new Promise((ok) => setTimeout(ok, AGRUPAR_MS));
+  const juntado = await textoAgrupado(db, c.id, e.messageId);
+  if (juntado === null) return null;
+  return juntado || proprio;
+}
+
+/** A conversa continua no mesmo ponto em que estava quando a mensagem chegou? */
+async function mesmoPonto(db: SupabaseClient, c: any, aguardando: string): Promise<boolean> {
+  const { data: atual } = await db.from('nps_bot_conversas').select('status, aguardando, passo_atual').eq('id', c.id).single();
+  return !!atual && atual.status === 'em_andamento' && atual.aguardando === aguardando && atual.passo_atual === c.passo_atual;
+}
+
+/**
+ * O robô só faz pesquisa: quando o cliente pede atendimento, indica o WhatsApp da loja dele
+ * (na oficina de Brasília, o da oficina Ducati ou o da multimarcas, conforme a moto).
+ */
+async function textoContato(db: SupabaseClient, c: any): Promise<string> {
+  const itens: Item[] = c.itens;
+  const principal = itens.find((i) => i.loja === c.loja) ?? itens[0];
+  const { data: l } = await db.from('nps_bot_lojas').select('contato, contato_oficina, contato_oficina_ducati')
+    .eq('loja', principal.loja).maybeSingle();
+  const oficina = principal.departamento === 'OFICINA';
+  const telOficina = oficina ? (principal.ducati ? l?.contato_oficina_ducati : l?.contato_oficina) : null;
+  const tel = telOficina ?? l?.contato ?? null;
+  const quem = telOficina
+    ? (principal.ducati ? `a *oficina Ducati*` : `a nossa *oficina multimarcas*`)
+    : `a equipe da *${principal.nome_exibicao}*`;
+  if (!tel) return 'Este número é só para pesquisas, então não consigo te ajudar com isso por aqui. Fale com a loja pelos canais de atendimento, que a equipe vai te ajudar.';
+  return `Este número é só para pesquisas, então não consigo te ajudar com isso por aqui. Fale com ${quem} pelo *${tel}* (também é WhatsApp), que vão te ajudar. 😉`;
+}
+
+/** Comentário final: grava só o que é feedback; pedido de atendimento recebe o contato da loja. */
+async function fecharComComentario(db: SupabaseClient, c: any, respostas: Record<string, any>, passo: Passo, texto: string) {
+  const a = await analisarMensagem(`comentário final (pergunta: "${passo.texto.replace(/\*/g, '')}")`, texto);
+  respostas.comentario = { ...(respostas.comentario ?? {}), ...(a.feedback ? { texto: a.feedback } : {}) };
+  if (a.precisaAtendimento) {
+    try {
+      const t = await textoContato(db, c);
+      const r = await api(c).enviarTexto(c.telefone, t);
+      await registrar(db, c.id, 'enviada', t, { message_id: r.messageId, tipo: 'contato' });
+    } catch (err) { console.error('contato', err); }
+  }
+  await finalizar(db, { ...c, respostas });
+}
+
+const AGRADECE_COMPLEMENTO = [
+  'Obrigado por complementar! Já registramos o seu comentário. 🙏',
+  'Agradecemos por compartilhar mais isso com a gente, já está registrado! 🙏',
+  'Muito obrigado pelo complemento, vamos levar à equipe! 🙏',
+];
+
+/**
+ * Mensagem que chega depois de a pesquisa terminar (até JANELA_COMPLEMENTO_H horas): espera o cliente
+ * terminar, junta tudo e, se for feedback, soma ao comentário e regrava a resposta; se pedir atendimento,
+ * indica o contato da loja. Agradecimento, "ok" e emoji não recebem resposta (não vira pingue-pongue).
+ * Se um atendente já assumiu a conversa pelo WhatsApp (humano_at), o robô não se mete.
+ */
+export async function processarComplemento(db: SupabaseClient, c: any, e: Entrada) {
+  const proprio = await textoDaEntrada(e, db, c.id, c.instancia);
+  if (!proprio) return;
+  const texto = await esperarFimDasMensagens(db, c, e, proprio);
+  if (texto === null) return;
+  const { data: atual } = await db.from('nps_bot_conversas').select('status, respostas, humano_at').eq('id', c.id).single();
+  if (!atual || atual.status !== 'concluida' || atual.humano_at) return;
+
+  const a = await analisarMensagem('mensagem enviada depois de a pesquisa terminar (complemento do cliente)', texto);
+  const partes: string[] = [];
+  if (a.feedback) {
+    const respostas: Record<string, any> = { ...(atual.respostas ?? {}) };
+    const anterior = respostas.comentario?.texto;
+    respostas.comentario = { ...(respostas.comentario ?? {}), texto: [anterior, a.feedback].filter(Boolean).join('\n') };
+    respostas.complementos = [...(respostas.complementos ?? []), { em: agora(), texto: a.feedback }];
+    await db.from('nps_bot_conversas').update({ respostas, ultima_interacao_at: agora() }).eq('id', c.id);
+    await regravarRespostas(db, { ...c, respostas });
+    partes.push(AGRADECE_COMPLEMENTO[Math.floor(Math.random() * AGRADECE_COMPLEMENTO.length)]);
+  }
+  if (a.precisaAtendimento) partes.push(await textoContato(db, c));
+  if (!partes.length) return;
+  const t = partes.join('\n\n');
+  const r = await api(c).enviarTexto(c.telefone, t);
+  await registrar(db, c.id, 'enviada', t, { message_id: r.messageId, tipo: 'complemento' });
+}
+
+/** Refaz a separação melhorias/comentário e atualiza a resposta já gravada de cada atendimento. */
+async function regravarRespostas(db: SupabaseClient, c: any) {
+  const classif = await classificar(c);
+  if (c.teste) {
+    await db.from('nps_bot_conversas').update({ respostas: { ...c.respostas, _classificacao: classif } }).eq('id', c.id);
+    return;
+  }
+  for (const cl of classif) {
+    const { data: linha } = await db.from('respostas_nps').select('id')
+      .eq('atendimento_id', cl.id).eq('origem', 'chatbot').order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (!linha) continue;
+    const { error } = await db.from('respostas_nps').update({ melhorias: cl.melhorias || null, espaco_livre: cl.comentario || null }).eq('id', linha.id);
+    if (error) await db.from('nps_bot_conversas').update({ erro: `complemento respostas_nps: ${error.message}` }).eq('id', c.id);
+  }
 }
 
 export async function processarMensagem(db: SupabaseClient, c: any, e: Entrada) {
@@ -287,19 +394,18 @@ export async function processarMensagem(db: SupabaseClient, c: any, e: Entrada) 
       return;
     }
     // O cliente pode mandar o relato em várias mensagens: espera ele terminar e junta tudo.
-    await new Promise((ok) => setTimeout(ok, AGRUPAR_MS));
-    const juntado = await textoAgrupado(db, c.id, e.messageId);
-    if (juntado === null) return; // chegou mensagem mais nova: ela é quem segue a conversa
-    const { data: atual } = await db.from('nps_bot_conversas').select('status, aguardando, passo_atual').eq('id', c.id).single();
-    if (!atual || atual.status !== 'em_andamento' || atual.aguardando !== c.aguardando || atual.passo_atual !== c.passo_atual) return;
-    const texto = juntado || proprio;
+    const texto = await esperarFimDasMensagens(db, c, e, proprio);
+    if (texto === null) return; // chegou mensagem mais nova: ela é quem segue a conversa
+    if (!(await mesmoPonto(db, c, c.aguardando))) return;
     if (c.aguardando === 'motivo') {
-      respostas[passo.chave] = { ...respostas[passo.chave], motivo: texto };
-      // Agradece o relato antes da próxima pergunta.
-      await avancar(db, c, respostas, i + 1, textoAgradeceMotivo());
+      const a = await analisarMensagem(`motivo da resposta "${respostas[passo.chave]?.valor}" à pergunta "${passo.texto.replace(/\*/g, '')}"`, texto);
+      // Só o que é feedback vai para a pesquisa ("" marca que o motivo já foi perguntado).
+      respostas[passo.chave] = { ...respostas[passo.chave], motivo: a.feedback };
+      const prefixo = [a.feedback ? textoAgradeceMotivo() : null, a.precisaAtendimento ? await textoContato(db, c) : null]
+        .filter(Boolean).join('\n\n');
+      await avancar(db, c, respostas, i + 1, prefixo || undefined);
     } else {
-      respostas.comentario = { ...(respostas.comentario ?? {}), texto };
-      await finalizar(db, { ...c, respostas });
+      await fecharComComentario(db, c, respostas, passo, texto);
     }
     return;
   }
@@ -311,8 +417,11 @@ export async function processarMensagem(db: SupabaseClient, c: any, e: Entrada) 
     if (passo.tipo === 'sim_nao') {
       const texto = await textoDaEntrada(e, db, c.id, c.instancia);
       if (texto && texto.split(/\s+/).length >= 3) {
-        respostas.comentario = { valor: 'Sim', indice: 1, texto };
-        await finalizar(db, { ...c, respostas });
+        // Também espera o cliente terminar de escrever antes de fechar.
+        const juntado = await esperarFimDasMensagens(db, c, e, texto);
+        if (juntado === null || !(await mesmoPonto(db, c, 'opcao'))) return;
+        respostas.comentario = { valor: 'Sim', indice: 1 };
+        await fecharComComentario(db, c, respostas, passo, juntado);
         return;
       }
     }
