@@ -175,7 +175,8 @@ export async function carregarEtapasVenda(atendimentoId: string): Promise<{ etap
     // Moto 0km tem checklist próprio (NF, BIN, ATPV-e, emplacamento).
     vistoria: fonte !== '0km',
     nf_compra: compraIds.length > 0,
-    nf_venda: consignada || (!!estoque && !vendaRepasse),
+    // Repasse: NF de venda é opcional (2026-12-03) — só aparece na barra se emitida.
+    nf_venda: consignada || (!!estoque && (!vendaRepasse || NF_PRODUCAO(nfVenda))),
     entrega: true,
     renave: fonte === '0km' || temSaidaRenave,
     transferencia: true,
