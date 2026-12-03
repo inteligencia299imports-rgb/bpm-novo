@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Flame, ArrowLeft, Phone, User, Bike, Calendar, Thermometer } from 'lucide-react';
 import { format, subDays, differenceInDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { getTipoAquisicaoLabel, getTipoAquisicaoBadgeClass } from '@/lib/tipoAquisicao';
+import { getTipoAquisicaoLabel, getTipoAquisicaoBadgeClass, tipoExibicaoEstoque } from '@/lib/tipoAquisicao';
 import CidadeFilter, { matchesCidade, type CidadeFilterValue } from '@/components/shared/CidadeFilter';
 import { ESTOQUE_MOTO_SELECT, mapEstoqueMoto, fetchLojaMap } from '@/lib/estoqueMoto';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
@@ -390,8 +390,8 @@ const NovidadesTab: React.FC<NovidadesTabProps> = ({ onNavigateToShowroom }) => 
                   )}
                   <span className="text-muted-foreground">Tipo</span>
                   <span className="text-foreground">
-                    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${getTipoAquisicaoBadgeClass(moto.tipo)}`}>
-                      {getTipoAquisicaoLabel(moto.tipo) || moto.tipo}
+                    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${getTipoAquisicaoBadgeClass(tipoExibicaoEstoque(moto))}`}>
+                      {getTipoAquisicaoLabel(tipoExibicaoEstoque(moto)) || moto.tipo}
                     </Badge>
                   </span>
                   {moto.empresa && (

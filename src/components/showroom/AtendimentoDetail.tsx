@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import ConsultaAutoria from '@/components/consulta/ConsultaAutoria';
 import { rotuloSexo } from '@/lib/sexo';
 import MaintenanceBadges from '@/components/shared/MaintenanceBadges';
-import { getTipoAquisicaoLabel, getTipoAquisicaoBadgeClass } from '@/lib/tipoAquisicao';
+import { getTipoAquisicaoLabel, getTipoAquisicaoBadgeClass, tipoExibicaoEstoque } from '@/lib/tipoAquisicao';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -1140,8 +1140,8 @@ const AtendimentoDetail: React.FC<Props> = ({ atendimento, onClose, onEdit, onDe
                           )}
                           <span className="text-muted-foreground">Tipo</span>
                           <span className="text-foreground capitalize">
-                            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${getTipoAquisicaoBadgeClass(estItem.tipo)}`}>
-                              {getTipoAquisicaoLabel(estItem.tipo) || estItem.tipo}
+                            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${getTipoAquisicaoBadgeClass(tipoExibicaoEstoque(estItem))}`}>
+                              {getTipoAquisicaoLabel(tipoExibicaoEstoque(estItem)) || estItem.tipo}
                             </Badge>
                           </span>
                           {estItem.empresa && (

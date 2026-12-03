@@ -179,10 +179,12 @@ const ProcessoDialog: React.FC<Props> = ({
   // Saída RENAVE: seminova própria (não consignada) — a avaliação da moto é
   // onde vive o estoque RENAVE (ver load abaixo).
   const saidaRenaveAv = estoqueMoto?.fonte === 'seminova' ? estoqueMoto?.avaliacao : null;
-  // Venda de moto de REPASSE: sem NF-e de venda e sem saída RENAVE (não entrou
-  // no RENAVE, sem NF não há vínculo) — essas etapas não se aplicam e a
-  // transferência é finalizada sem NF (pedido do usuário, 2026-10-15).
+  // Venda de moto de REPASSE: sem saída RENAVE (não entrou no RENAVE) e a
+  // transferência é finalizada sem NF (pedido do usuário, 2026-10-15). A NF-e de
+  // venda é OPCIONAL (2026-12-03, mesma regra da NF de compra do repasse): fica no
+  // checklist para quem quiser emitir, mas não conta para concluir o processo.
   const vendaRepasse = saidaRenaveAv?.tipo_aquisicao === 'repasse';
+  const etapaOpcional = (etapa: string) => vendaRepasse && etapa === NF_VENDA;
   const temSaidaRenave = !!saidaRenaveAv && TIPOS_PROPRIA.includes(saidaRenaveAv.tipo_aquisicao) && !vendaRepasse;
   const tipoVenda = eh0km ? 'venda_0km' : 'venda_seminova';
   // Intermediação Parte 1 também tem a etapa NF-E DE VENDA no checklist
@@ -220,7 +222,7 @@ const ProcessoDialog: React.FC<Props> = ({
       // vem ANTES da NF-e de venda.
       const anchor = names.indexOf('VISTORIA');
       const pos = anchor >= 0 ? anchor + 1 : names.length;
-      if (!vendaRepasse) names.splice(pos, 0, NF_VENDA);
+      names.splice(pos, 0, NF_VENDA);
       if (interesse === 'trocar' && trocaAvaliacaoId && !trocaRepasse) names.splice(pos, 0, NF_TROCA);
     }
     return names;
@@ -354,7 +356,7 @@ const ProcessoDialog: React.FC<Props> = ({
             // não existem na lista dinâmica — ancora depois da VISTORIA.
             const anchor = names.indexOf('VISTORIA');
             const pos = anchor >= 0 ? anchor + 1 : names.length;
-            if (!estRepasse) names.splice(pos, 0, NF_VENDA);
+            names.splice(pos, 0, NF_VENDA);
             if (inter === 'trocar' && trocaAvId && !trocaEhRepasse) names.splice(pos, 0, NF_TROCA);
           }
         } else if (hasConverterEtapa && trocaAvId) {
@@ -649,8 +651,10 @@ const ProcessoDialog: React.FC<Props> = ({
     }
   };
 
-  const concluidas = etapas.filter(e => (isNfEtapa(e.etapa) ? nfEmitidaDe(e.etapa) : e.concluida)).length;
-  const statusLabel = concluidas === etapaNames.length ? 'CONCLUÍDO' : 'EM ABERTO';
+  // Contador do processo: só as etapas obrigatórias (opcional não trava "Concluído").
+  const concluidas = etapas.filter(e => !etapaOpcional(e.etapa)).filter(e => (isNfEtapa(e.etapa) ? nfEmitidaDe(e.etapa) : e.concluida)).length;
+  const totalEtapas = etapaNames.filter(e => !etapaOpcional(e)).length;
+  const statusLabel = concluidas === totalEtapas ? 'CONCLUÍDO' : 'EM ABERTO';
 
   // Contrato do consignante abre ocupando a tela (não como pop-up dentro do processo).
   if (showContratoConsignante && contratoConsignanteOpen) {
@@ -720,7 +724,7 @@ const ProcessoDialog: React.FC<Props> = ({
           <div className="space-y-1">
             <div className="text-center mb-4">
               <Badge variant="outline" className="text-xs">
-                {statusLabel} ({concluidas}/{etapaNames.length})
+                {statusLabel} ({concluidas}/{totalEtapas})
               </Badge>
             </div>
 
@@ -783,6 +787,9 @@ const ProcessoDialog: React.FC<Props> = ({
                   <div className="min-w-0">
                     <p className={`text-sm font-semibold uppercase ${(isNf ? nfMarcada : e.concluida) || (isPrevisaoPagamento && e.data_conclusao) ? 'text-foreground' : 'text-muted-foreground'}`}>
                       {e.etapa}
+                      {etapaOpcional(e.etapa) && (
+                        <span className="ml-1.5 text-[11px] font-normal normal-case text-muted-foreground">(opcional)</span>
+                      )}
                       {isNfTroca && trocaTotal > 1 && (
                         <span className="ml-1 normal-case font-normal text-muted-foreground">— moto {trocaPosicao} de {trocaTotal}</span>
                       )}
