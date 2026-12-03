@@ -150,7 +150,27 @@ Pessoas (RH — HCM)
 - funcionarios_hcm (dados cadastrais; salario_base só com acesso de RH), departamentos_hcm, folhas_ponto_hcm (ponto). Folha, contracheques, comissões, empréstimos e descontos: só com acesso de RH.
 
 Notas fiscais
-- notas_fiscais (emitidas: status, numero, serie, empresa_id, tipo_documento, created_at), nfe_entradas / nfe_recebidas (entradas).`;
+- notas_fiscais = notas emitidas pelos sistemas. Colunas-chave: modulo ('equipamentos' = CRM, 'oficina' = OFC, 'transferencia' = transferência entre lojas), tipo_documento ('nfe', 'nfce', 'nfse' = nota de serviço/mão de obra), tipo_operacao ('venda', 'devolucao', 'garantia_fornecedor', 'transferencia'), status ('autorizado' = emitida; 'erro_autorizacao', 'cancelado' não contam), ambiente ('producao'), atendimento_id (→ atendimento_equipamentos.id quando modulo = 'equipamentos'; → atendimento_servicos.id quando modulo = 'oficina'), data da emissão = coalesce(enviado_em, updated_at) no fuso de Brasília.
+- "NF emitida" de venda = status 'autorizado', ambiente 'producao', tipo_operacao 'venda'. Transferência, devolução e garantia de fornecedor nunca são venda.
+- Na oficina um mesmo atendimento pode ter NF-e (peças) e NFS-e (mão de obra); conte o atendimento uma vez só (EXISTS ou primeira NF por atendimento_id), nunca some itens duas vezes.
+- Entradas (compras): nfe_entradas e nfe_itens.
+
+# Vendas em R$ por loja e consultor (mesmos critérios dos relatórios do CRM e do OFC)
+Use estas regras direto, sem explorar o banco. Só consulte a estrutura se uma consulta der erro.
+Equipamentos e acessórios (CRM)
+- Venda = atendimento_equipamentos com status 'vendido' (é o "NF Emitida" do relatório do CRM). Consultor = atendimento_equipamentos.user_id; loja = loja_empresas.loja via loja_id.
+- Valor = soma de atendimento_equipamentos_itens.valor_venda * quantidade (valor_venda já vem líquido do desconto; frete fica fora).
+- Equipamento × acessório: coalesce(itens.categoria, categoria_item_atendimento(itens.estoque_id, itens.sku)) = 'equipamento' ou 'acessorio' (vem de estoque_equipamentos.categoria). Sem categoria = "sem categoria"; mostre a linha, não esconda o valor.
+- Mês da venda: data da NF autorizada (notas_fiscais modulo 'equipamentos', tipo_operacao 'venda'); se não houver NF no sistema, a data do status 'vendido'/'NF EMITIDA' em status_history_equipamentos.
+Oficina (OFC): O.S. e venda balcão
+- Atendimento = atendimento_servicos; O.S. tem numero_os, venda balcão tem numero_venda_balcao. Consultor = atendimento_servicos.user_id; loja = loja_empresas.loja via loja_id. tipo_cliente 'frota_interna' é moto da própria loja: fica fora de vendas (salvo pedido explícito).
+- Faturado com NF = existe notas_fiscais modulo 'oficina', status 'autorizado', ambiente 'producao', tipo_operacao 'venda' para o atendimento. Mês = data da primeira NF desse atendimento. Vale para O.S. e venda balcão.
+- Itens em atendimento_servicos_itens: valor_venda já é o total da linha (quantidade × unitário) líquido do desconto. Não multiplique por quantidade. tipo_item: 'peca' = peças, 'servico' e 'kit' = mão de obra.
+- Peça original × não original: a original é de marca DUCATI. Marca = marca_pecas.nome, por estoque_pecas.marca_id; o item liga pelo estoque_peca_id e, se ele estiver vazio, pelo código (estoque_pecas.sku = itens.codigo). Marca DUCATI = "Peças originais". Outra marca (lubrificantes, pneus, baterias, filtros, químicos etc.) = "Peças não originais". Sem marca cadastrada = linha "Peças sem marca no cadastro"; nunca jogue esses itens em outro grupo, e cite o valor ao final.
+Formato do relatório
+- Agrupe por loja e, dentro da loja, por consultor (primeiro nome + primeiro sobrenome). Colunas em R$: Peças originais, Peças não originais, Peças sem marca, Equipamentos, Acessórios, Mão de obra, Total. Uma linha de total por loja e o total geral.
+- Equipamentos/acessórios vêm do CRM e peças/mão de obra do OFC. Some os dois por loja + consultor (a mesma pessoa pode vender nos dois).
+- Faça poucas consultas agregadas (uma para o CRM e outra para o OFC, com GROUP BY loja, consultor e grupo). Para o PDF use enviar_arquivo com uma consulta que já traga as colunas acima.`;
 
 /** Contexto do usuário desta conversa (vai no começo, junto com as instruções). */
 const NOME_SISTEMA: Record<string, string> = {

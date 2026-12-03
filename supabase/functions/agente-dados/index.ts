@@ -184,8 +184,13 @@ Deno.serve(async (req) => {
         .eq('chave_telefone', chave).gte('created_at', desde).order('id', { ascending: false }).limit(HISTORICO_MSGS);
       const historico: Anthropic.MessageParam[] = [];
       for (const h of (hist ?? []).reverse()) {
-        const texto = String((h.conteudo as any)?.texto ?? '').trim();
+        let texto = String((h.conteudo as any)?.texto ?? '').trim();
         if (!texto) continue;
+        const usadas = (h.conteudo as any)?.consultas as { objetivo: string; sql: string; linhas?: number }[] | undefined;
+        if (usadas?.length) {
+          texto += `\n[consultas internas que usei nesta resposta (reaproveite; nunca mostre ao usuário):\n${
+            usadas.map((c) => `- ${c.objetivo} (${c.linhas ?? '?'} linhas): ${c.sql}`).join('\n')}]`;
+        }
         const papel = h.papel as 'user' | 'assistant';
         // Mantém a alternância user/assistant exigida pela API.
         if (historico.length && historico[historico.length - 1].role === papel) {
@@ -211,6 +216,9 @@ Deno.serve(async (req) => {
             texto: (r.respostaFinal || (r.arquivos.length ? `[arquivo enviado: ${r.arquivos.map((a) => a.titulo).join(', ')}]` : '')).slice(0, 4000)
               // Conteúdo do manual gerado: o agente consegue ajustar depois sem refazer do zero.
               + (r.manual ? `\n[manual enviado; conteúdo usado: ${JSON.stringify(r.manual).slice(0, 30_000)}]` : ''),
+            // Consultas que deram certo: a próxima pergunta continua daqui, sem redescobrir o banco.
+            consultas: r.consultas.filter((c) => !c.erro).slice(-8)
+              .map((c) => ({ objetivo: c.objetivo ?? '', sql: c.sql.slice(0, 1500), linhas: c.linhas })),
           },
         },
       ]);

@@ -12,8 +12,10 @@ import { montarSvg, type GraficoSpec } from './grafico.ts';
 import { svgParaPng } from './grafico_png.ts';
 
 const MODELO = Deno.env.get('AGENTE_MODELO') ?? 'claude-opus-5-5';
-const MAX_VOLTAS = 14; // chamadas ao modelo por pergunta
+const MAX_VOLTAS = 20; // chamadas ao modelo por pergunta (a última é sempre a resposta, sem ferramentas)
 const MAX_TOKENS = 16_000; // folga para o conteúdo de um manual
+/** Aviso da última volta: responder já, sem novas consultas. */
+const FECHAMENTO = '[aviso interno] Limite de consultas desta pergunta atingido. Não faça novas consultas. Responda agora ao usuário com o que já levantou: os números que conseguiu (deixe claro se são parciais) e, em uma frase objetiva, o que faltou para concluir (sem citar tabelas nem detalhes técnicos). Se nada foi apurado, diga exatamente qual informação não foi encontrada e ofereça um próximo passo.';
 const LINHAS_PARA_O_MODELO = 150; // amostra devolvida ao modelo (o total vai junto)
 const MAX_CHARS_RESULTADO = 60_000;
 
@@ -281,11 +283,20 @@ export async function rodarAgente(opts: {
   ];
   let botoesEnviados = false;
   for (let volta = 0; volta < MAX_VOLTAS; volta++) {
+    const ultima = volta === MAX_VOLTAS - 1;
+    if (ultima) {
+      // Acabaram os passos: em vez da frase genérica de falha, o modelo responde com o que já levantou.
+      const fim = messages[messages.length - 1];
+      if (fim?.role === 'user' && Array.isArray(fim.content)) {
+        (fim.content as Anthropic.ContentBlockParam[]).push({ type: 'text', text: FECHAMENTO });
+      }
+    }
     const resp = await client.messages.create({
       model: MODELO,
       max_tokens: MAX_TOKENS,
       system,
       tools: ferramentas,
+      ...(ultima ? { tool_choice: { type: 'none' as const } } : {}),
       messages,
     });
     const u: any = resp.usage ?? {};
