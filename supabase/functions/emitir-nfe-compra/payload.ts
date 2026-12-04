@@ -894,7 +894,26 @@ export function montarPayloadNfeCompra(args: MontarPayloadArgs): Record<string, 
     pais_destinatario: 'Brasil',
     // Retirada presencial de cliente de outra UF: grupo <entrega> = o próprio destinatário
     // retirando no endereço da loja (mesmo formato do crm-novo/ofc).
-    ...(entregaNaLoja
+    // Só na NF de SAÍDA. Na de ENTRADA (devolução da venda, tpNF=0) a exceção da rejeição 773
+    // é outra (MOC, regra E12-60): operação interna com destinatário de outra UF só passa com o
+    // grupo <retirada> na UF do EMITENTE e SEM <entrega> — o cliente devolveu a moto na loja.
+    // Caso real 2026-12-04: devolução da NF 793 (FAG, cliente do PA) recusada com 773 porque ia
+    // com <entrega> DF.
+    ...(entregaNaLoja && entrada
+      ? {
+        nome_retirada: campoNfe(fornecedor.nome),
+        [pf ? 'cpf_retirada' : 'cnpj_retirada']: docForn,
+        logradouro_retirada: campoNfe(empresa.logradouro),
+        numero_retirada: campoNfe(empresa.numero),
+        complemento_retirada: campoNfe(empresa.complemento),
+        bairro_retirada: campoNfe(empresa.bairro),
+        codigo_municipio_retirada: empresa.codigo_municipio_ibge || undefined,
+        municipio_retirada: empresa.cidade,
+        uf_retirada: empresa.uf,
+        cep_retirada: onlyDigits(empresa.cep),
+      }
+      : {}),
+    ...(entregaNaLoja && !entrada
       ? {
         nome_entrega: campoNfe(fornecedor.nome),
         [pf ? 'cpf_entrega' : 'cnpj_entrega']: docForn,
