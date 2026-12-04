@@ -323,12 +323,23 @@ export function ClienteForm({
     mutationFn: async () => {
       const cep = onlyDigits(endereco.cep);
       if (cep.length !== 8) throw new Error("Informe um CEP válido (8 dígitos)");
-      const res = await fetch(`https://brasilapi.com.br/api/cep/v1/${cep}`);
-      if (!res.ok) {
-        if (res.status === 404) throw new Error("CEP não encontrado");
-        throw new Error("Erro ao consultar CEP");
+      const res = await fetch(`https://brasilapi.com.br/api/cep/v1/${cep}`).catch(() => null);
+      if (res?.ok) return (await res.json()) as any;
+      // A BrasilAPI não tem todo CEP (ex.: 72341-201, Samambaia/DF): tenta o ViaCEP, no mesmo formato.
+      const via = await fetch(`https://viacep.com.br/ws/${cep}/json/`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (via && !via.erro) {
+        return {
+          street: via.logradouro || null,
+          neighborhood: via.bairro || null,
+          city: via.localidade || null,
+          state: via.uf || null,
+          ibge: { city: via.ibge || null },
+        } as any;
       }
-      return (await res.json()) as any;
+      if (res?.status === 404 || via?.erro) throw new Error("CEP não encontrado");
+      throw new Error("Erro ao consultar CEP");
     },
     onSuccess: (api) => {
       setEndereco((e) => ({
@@ -351,12 +362,23 @@ export function ClienteForm({
     mutationFn: async () => {
       const cep = onlyDigits(enderecoAtpv.cep);
       if (cep.length !== 8) throw new Error("Informe um CEP válido (8 dígitos)");
-      const res = await fetch(`https://brasilapi.com.br/api/cep/v1/${cep}`);
-      if (!res.ok) {
-        if (res.status === 404) throw new Error("CEP não encontrado");
-        throw new Error("Erro ao consultar CEP");
+      const res = await fetch(`https://brasilapi.com.br/api/cep/v1/${cep}`).catch(() => null);
+      if (res?.ok) return (await res.json()) as any;
+      // A BrasilAPI não tem todo CEP (ex.: 72341-201, Samambaia/DF): tenta o ViaCEP, no mesmo formato.
+      const via = await fetch(`https://viacep.com.br/ws/${cep}/json/`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (via && !via.erro) {
+        return {
+          street: via.logradouro || null,
+          neighborhood: via.bairro || null,
+          city: via.localidade || null,
+          state: via.uf || null,
+          ibge: { city: via.ibge || null },
+        } as any;
       }
-      return (await res.json()) as any;
+      if (res?.status === 404 || via?.erro) throw new Error("CEP não encontrado");
+      throw new Error("Erro ao consultar CEP");
     },
     onSuccess: (api) => {
       setEnderecoAtpv((e) => ({
