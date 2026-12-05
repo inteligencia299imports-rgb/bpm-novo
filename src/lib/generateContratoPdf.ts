@@ -62,6 +62,8 @@ interface ContratoPdfData {
     descricao: string;
     valor: string;
     financeira?: string;
+    /** Financiamento: "ALIENAÇÃO FIDUCIÁRIA A FAVOR DE X CNPJ: Y". */
+    alienacao?: string;
     valorEntrada?: string;
     numeroParcelas?: number;
     valorParcelas?: string;
@@ -535,6 +537,12 @@ export async function generateContratoPdf(data: ContratoPdfData, variant: Contra
       setNormal();
       checkPageBreak(lineHeight);
       doc.text(`Banco: ${forma.financeira || '-'}`, marginLeft + 5, y); y += lineHeight;
+      if (forma.alienacao) {
+        for (const l of doc.splitTextToSize(forma.alienacao, contentWidth - 5) as string[]) {
+          checkPageBreak(lineHeight);
+          doc.text(l, marginLeft + 5, y); y += lineHeight;
+        }
+      }
       checkPageBreak(lineHeight);
       doc.text(`Valor de Entrada: ${forma.valorEntrada || '-'}`, marginLeft + 5, y); y += lineHeight;
       checkPageBreak(lineHeight);

@@ -54,3 +54,16 @@ export function bancoClienteLinhas(bc?: BancoClientePdf | null): string[] {
   if (bc.cpfCnpjFavorecido) linhas.push(`CPF/CNPJ do favorecido: ${formatCpfCnpjPdf(bc.cpfCnpjFavorecido)}`);
   return linhas;
 }
+
+/** Texto de alienação fiduciária (NF-e e contrato de venda com financiamento):
+ *  "ALIENAÇÃO FIDUCIÁRIA A FAVOR DE <RAZÃO SOCIAL> CNPJ: 00.000.000/0000-00".
+ *  Sem CNPJ cadastrado, omite o trecho do CNPJ. */
+export function textoAlienacaoFiduciaria(
+  razaoSocial: string | null | undefined,
+  cnpj: string | null | undefined,
+): string | null {
+  const razao = (razaoSocial ?? '').trim().toUpperCase();
+  if (!razao) return null;
+  const doc = (cnpj ?? '').replace(/\D/g, '');
+  return `ALIENAÇÃO FIDUCIÁRIA A FAVOR DE ${razao}${doc ? ` CNPJ: ${formatCpfCnpjPdf(doc)}` : ''}`;
+}
