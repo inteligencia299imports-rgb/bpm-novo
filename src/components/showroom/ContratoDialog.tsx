@@ -746,6 +746,20 @@ const ContratoDialog: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nfe.nfe?.observacoes]);
 
+  // Observação gravada antes de 05/12/2026 vem no formato antigo
+  // ("ALIENAÇÃO FIDUCIÁRIA <RAZÃO SOCIAL>") e, ao ser reaproveitada, tinha prioridade sobre o
+  // texto novo: troca pelo padrão "ALIENAÇÃO FIDUCIÁRIA A FAVOR DE <RAZÃO> CNPJ: <CNPJ>".
+  useEffect(() => {
+    if (!nfeObs) return;
+    let novo = nfeObs;
+    for (const info of Object.values(razaoFinanceira)) {
+      const atual = textoAlienacaoFiduciaria(info.razao, info.cnpj);
+      const antigo = `ALIENAÇÃO FIDUCIÁRIA ${info.razao.trim().toUpperCase()}`;
+      if (atual && novo.includes(antigo)) novo = novo.split(antigo).join(atual);
+    }
+    if (novo !== nfeObs) setNfeObs(novo);
+  }, [nfeObs, razaoFinanceira]);
+
   // Razão social de financeiras lançadas que não estão (mais) ativas no catálogo.
   useEffect(() => {
     const faltando = [...new Set(
