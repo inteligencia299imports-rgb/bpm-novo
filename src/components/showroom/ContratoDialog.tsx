@@ -21,6 +21,7 @@ import { cn, firstLastName } from '@/lib/utils';
 import { vendaLiberada } from '@/lib/aprovacaoVenda';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
 import type { Atendimento, MotoInteresse, Avaliacao } from '@/types/crm';
+import { textoAlienacaoFiduciaria } from '@/lib/contratoPdfUtils';
 import { generateContratoPdf, empresaContratoVenda, type ContratoPdfData } from '@/lib/generateContratoPdf';
 import { generateContratoCompraPdf } from '@/lib/generateContratoCompraPdf';
 import { useNfeCompra } from '@/hooks/useNfeCompra';
@@ -73,6 +74,8 @@ const ehConsorcio =(nome: string | null | undefined) =>
 const ehFinInstituicao = (nome: string | null | undefined) =>
   ehFinanciamento(nome) || ehConsorcio(nome);
 
+interface InfoFinanceira { razao: string; cnpj: string | null }
+
 interface InstituicaoOpt {
   /** id da linha em formas_pagamento_instituicoes */
   id: string;
@@ -81,8 +84,8 @@ interface InstituicaoOpt {
 }
 
 /** Texto fixo da financeira (Financiamento / Consórcio) que vai nas observações da NF-e. */
-const textoAlienacao = (razaoSocial: string | null | undefined) =>
-  razaoSocial?.trim() ? `ALIENAÇÃO FIDUCIÁRIA ${razaoSocial.trim()}`.toUpperCase() : null;
+const textoAlienacao = (info: InfoFinanceira | undefined) =>
+  info ? textoAlienacaoFiduciaria(info.razao, info.cnpj) : null;
 
 const formatCurrency = (value: number | null) => {
   if (value === null || value === undefined) return '-';
@@ -454,7 +457,7 @@ const ContratoDialog: React.FC<Props> = ({
   // instituições (banco / administradora) vinculadas a cada forma_pagamento_id
   const [instituicoesByForma, setInstituicoesByForma] = useState<Record<string, InstituicaoOpt[]>>({});
   /** cliente_fornecedor_id da financeira -> razão social (texto informativo de alienação). */
-  const [razaoFinanceira, setRazaoFinanceira] = useState<Record<string, string>>({});
+  const [razaoFinanceira, setRazaoFinanceira] = useState<Record<string, InfoFinanceira>>({});
   // id do registro de formas_pagamento_contrato em edição (null = formulário está em modo "adicionar")
   const [editingId, setEditingId] = useState<string | null>(null);
   // id da forma_pagamento selecionada para adicionar
@@ -533,7 +536,7 @@ const ContratoDialog: React.FC<Props> = ({
           .order('ordem'),
         supabase
           .from('formas_pagamento_instituicoes')
-          .select('id, forma_pagamento_id, cliente_fornecedor_id, instituicao:cliente_fornecedor_id(nome_razao_social, nome_fantasia)')
+          .select('id, forma_pagamento_id, cliente_fornecedor_id, instituicao:cliente_fornecedor_id(nome_razao_social, nome_fantasia, cpf_cnpj)')
           .eq('ativo', true),
         supabase
           .from('agregados_motos')
@@ -592,12 +595,12 @@ const ContratoDialog: React.FC<Props> = ({
         id: string;
         forma_pagamento_id: string;
         cliente_fornecedor_id: string;
-        instituicao: { nome_razao_social: string | null; nome_fantasia: string | null } | null;
+        instituicao: { nome_razao_social: string | null; nome_fantasia: string | null; cpf_cnpj: string | null } | null;
       };
       const byForma: Record<string, InstituicaoOpt[]> = {};
-      const razoes: Record<string, string> = {};
+      const razoes: Record<string, InfoFinanceira> = {};
       for (const r of ((instOpts ?? []) as InstRow[])) {
-        if (r.instituicao?.nome_razao_social) razoes[r.cliente_fornecedor_id] = r.instituicao.nome_razao_social;
+        if (r.instituicao?.nome_razao_social) razoes[r.cliente_fornecedor_id] = { razao: r.instituicao.nome_razao_social, cnpj: r.instituicao.cpf_cnpj };
         (byForma[r.forma_pagamento_id] ??= []).push({
           id: r.id,
           cliente_fornecedor_id: r.cliente_fornecedor_id,
@@ -752,11 +755,11 @@ const ContratoDialog: React.FC<Props> = ({
     )];
     if (faltando.length === 0) return;
     let cancel = false;
-    supabase.from('clientes_fornecedores').select('id, nome_razao_social').in('id', faltando).then(({ data }) => {
+    supabase.from('clientes_fornecedores').select('id, nome_razao_social, cpf_cnpj').in('id', faltando).then(({ data }) => {
       if (cancel || !data?.length) return;
       setRazaoFinanceira(prev => {
         const novo = { ...prev };
-        for (const r of data as any[]) if (r.nome_razao_social) novo[r.id] = r.nome_razao_social;
+        for (const r of data as any[]) if (r.nome_razao_social) novo[r.id] = { razao: r.nome_razao_social, cnpj: r.cpf_cnpj ?? null };
         return novo;
       });
     });
@@ -764,7 +767,7 @@ const ContratoDialog: React.FC<Props> = ({
   }, [formasPagamento, razaoFinanceira]);
 
   // Observações da NF-e: cada forma de pagamento com instituição (Financiamento /
-  // Consórcio) vira "ALIENAÇÃO FIDUCIÁRIA <RAZÃO SOCIAL DA FINANCEIRA>" (desde 13/11/2026
+  // Consórcio) vira "ALIENAÇÃO FIDUCIÁRIA A FAVOR DE <RAZÃO SOCIAL> CNPJ: <CNPJ>" (desde 13/11/2026
   // — antes vinha de um texto livre do cadastro da financeira no SisFin, removido).
   // Só preenche se ainda estiver vazio E não houver NF-e já emitida (mesmo homologação)
   // pra essa entidade, senão o valor já gravado na nota (rehydratado acima) tem prioridade.
@@ -779,15 +782,14 @@ const ContratoDialog: React.FC<Props> = ({
     let cancel = false;
     supabase
       .from('clientes_fornecedores')
-      .select('id, nome_razao_social')
+      .select('id, nome_razao_social, cpf_cnpj')
       .in('id', ids)
       .then(({ data }) => {
         if (cancel) return;
-        const razao = new Map(((data as any[]) || []).map(r => [r.id as string, String(r.nome_razao_social ?? '').trim()]));
+        const info = new Map(((data as any[]) || []).map(r => [r.id as string, textoAlienacaoFiduciaria(r.nome_razao_social, r.cpf_cnpj)]));
         const linhas = ids
-          .map(id => razao.get(id))
-          .filter((r): r is string => !!r)
-          .map(r => `ALIENAÇÃO FIDUCIÁRIA ${r}`.toUpperCase());
+          .map(id => info.get(id))
+          .filter((r): r is string => !!r);
         if (linhas.length) setNfeObs(prev => prev || linhas.join(' * '));
       });
     return () => { cancel = true; };
@@ -1267,6 +1269,7 @@ const ContratoDialog: React.FC<Props> = ({
             descricao: f.tipo || 'Financiamento',
             valor: fmt(f.valor_financiado),
             financeira: f.financeira || '',
+            alienacao: (f.cliente_fornecedor_id && textoAlienacao(razaoFinanceira[f.cliente_fornecedor_id])) || '',
             valorEntrada: fmt(f.valor_entrada),
             numeroParcelas: f.numero_parcelas || 0,
             valorParcelas: fmt(f.valor_parcelas),
