@@ -41,7 +41,7 @@ export interface ContextoVenda {
 const LABELS: Record<EtapaVendaKey, string> = {
   negociacao: 'Negociação',
   aprovacao: 'Aprovação',
-  contrato: 'Contrato',
+  contrato: 'Proposta',
   vistoria: 'Vistoria',
   nf_compra: 'NF Compra',
   nf_venda: 'NF Venda',
