@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { LISTAGEM_SECAO, LISTAGEM_NIVEL, LISTAGEM_TABELA } from './listagemLayout';
 import { supabase } from '@/integrations/supabase/client';
 import { fmtInt } from '@/lib/utils';
-import { ESTOQUE_MOTO_SELECT, ESTOQUE_NOVA_SELECT, mapEstoqueMoto, mapEstoqueMotoNova, fetchLojaMap } from '@/lib/estoqueMoto';
+import { ESTOQUE_MOTO_SELECT, ESTOQUE_NOVA_SELECT, mapEstoqueMoto, mapEstoqueMotoNova, fetchLojaMap, margemEstoque } from '@/lib/estoqueMoto';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Package, CheckCircle, ShieldAlert, Ban, Wrench, Clock, DollarSign, TrendingDown, FileSpreadsheet, FileDown } from 'lucide-react';
@@ -296,10 +296,8 @@ const RelatorioEstoque: React.FC<RelatorioEstoqueProps> = ({ dateFrom, dateTo, s
     const cutoffDate = dateTo ?? new Date();
     const entrada = m.data_entrada ? new Date(m.data_entrada) : null;
     const dias = entrada ? Math.max(0, Math.floor((cutoffDate.getTime() - entrada.getTime()) / 86400000)) : 0;
-    const preco = Number(m.preco) || 0;
-    const compra = Number(m.valor_compra) || 0;
-    const margemAbs = preco - compra;
-    const margemPct = compra > 0 ? (margemAbs / compra) * 100 : 0;
+    // Margem sobre o preço de venda (ação ou tabela), não sobre a compra.
+    const { preco, compra, margemAbs, margemPct } = margemEstoque(m);
     const displayTipo = tipoExibicaoEstoque(m);
     return {
       empresa: m.empresa || '', tipo: getTipoAquisicaoLabel(displayTipo) || '',
@@ -556,10 +554,7 @@ const RelatorioEstoque: React.FC<RelatorioEstoqueProps> = ({ dateFrom, dateTo, s
                   const cutoffDate = dateTo ?? new Date();
                   const entrada = m.data_entrada ? new Date(m.data_entrada) : null;
                   const dias = entrada ? Math.max(0, Math.floor((cutoffDate.getTime() - entrada.getTime()) / 86400000)) : 0;
-                  const preco = Number(m.preco) || 0;
-                  const compra = Number(m.valor_compra) || 0;
-                  const margemAbs = preco - compra;
-                  const margemPct = compra > 0 ? (margemAbs / compra) * 100 : 0;
+                  const { preco, compra, margemAbs, margemPct } = margemEstoque(m);
                   const anoFM = [m.ano_fabricacao, m.ano_modelo].filter(Boolean).join('/');
                   return (
                     <TableRow key={m.id}>

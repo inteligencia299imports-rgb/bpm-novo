@@ -48,6 +48,19 @@ export async function fetchLojaMap(): Promise<Map<string, LojaInfo>> {
 }
 
 /** Achata um registro de estoque_motos (seminova) para o formato "denormalizado" que as telas usam. */
+/**
+ * Margem da moto em estoque: sobre o preço de venda — preço ação quando houver, senão o preço de
+ * tabela —, nunca sobre o valor de compra. margemPct = (venda − compra) / venda × 100.
+ */
+export function margemEstoque(m: { preco?: number | string | null; preco_acao?: number | string | null; valor_compra?: number | string | null }) {
+  const tabela = Number(m.preco) || 0;
+  const acao = Number(m.preco_acao) || 0;
+  const venda = acao > 0 ? acao : tabela;
+  const compra = Number(m.valor_compra) || 0;
+  const margemAbs = venda - compra;
+  return { preco: tabela, venda, compra, margemAbs, margemPct: venda > 0 ? (margemAbs / venda) * 100 : 0 };
+}
+
 export function mapEstoqueMoto(row: any, lojaMap?: Map<string, LojaInfo>) {
   const av = row?.avaliacao ?? {};
   const li = row?.loja_id ? lojaMap?.get(row.loja_id) : undefined;
