@@ -292,6 +292,16 @@ function nomeAte40(nome: string, max = 40): string {
 }
 
 /**
+ * Link público de um PDF regravado no mesmo caminho (upsert): o ?v= muda a cada gravação para o
+ * navegador e a CDN do Storage não mostrarem a versão anterior. Achado real 2026-12-07: ATPV-e
+ * reemitido com o endereço certo, mas a tela abriu o PDF antigo (cache) e o usuário cancelou de novo.
+ */
+function urlSemCache(admin: any, path: string): string | null {
+  const url = admin.storage.from('moto-fotos').getPublicUrl(path).data?.publicUrl;
+  return url ? `${url}?v=${Date.now()}` : null;
+}
+
+/**
  * Comprador da saída de estoque (0km e seminova usam o mesmo formato) a partir
  * do cliente do atendimento da venda. Resolve o município IBGE pela API da
  * SERPRO quando não vem `codigoMunicipioInformado`.
@@ -1108,7 +1118,7 @@ Deno.serve(async (req) => {
       const path = `renave/termo-entrada/TERMO ENTRADA - ${String(av.chassi || av.renave_id_estoque).toUpperCase()}.pdf`;
       const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
       if (up.error) return json({ error: `Falha ao salvar o PDF: ${up.error.message}` }, 500);
-      const { data: pub } = admin.storage.from('moto-fotos').getPublicUrl(path);
+      const pub = { publicUrl: urlSemCache(admin, path) };
       patch.renave_termo_entrada_url = pub?.publicUrl ?? null;
       await persistirAvaliacao(admin, avaliacaoId, patch);
       return json({ ok: true, ...patch });
@@ -1154,7 +1164,7 @@ Deno.serve(async (req) => {
         const path = `renave/atpv/ATPVE - ${String(av.chassi).toUpperCase()}.pdf`;
         const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
         if (!up.error) {
-          const { data: pub } = admin.storage.from('moto-fotos').getPublicUrl(path);
+          const pub = { publicUrl: urlSemCache(admin, path) };
           patch.renave_atpv_url = pub?.publicUrl ?? null;
         }
 
@@ -1419,7 +1429,7 @@ Deno.serve(async (req) => {
         const path = `renave/crlve/CRLVe - ${String(av.chassi || placa).toUpperCase()}.pdf`;
         const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
         if (!up.error) {
-          const { data: pub } = admin.storage.from('moto-fotos').getPublicUrl(path);
+          const pub = { publicUrl: urlSemCache(admin, path) };
           patch.renave_crlve_url = pub?.publicUrl ?? null;
           await persistirAvaliacao(admin, avaliacaoId, patch);
         }
@@ -1485,7 +1495,7 @@ Deno.serve(async (req) => {
           const bytes = Uint8Array.from(atob(pdf.body.pdfAtpvBase64), (c) => c.charCodeAt(0));
           const path = `renave/atpv/ATPVE - ${chassiUp}.pdf`;
           const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
-          if (!up.error) patch.renave_atpv_url = admin.storage.from('moto-fotos').getPublicUrl(path).data?.publicUrl ?? null;
+          if (!up.error) patch.renave_atpv_url = urlSemCache(admin, path) ?? null;
           atpvNumero = pdf.body.numeroAtpv ?? null;
           patch.renave_atpv_numero = atpvNumero;
         }
@@ -1576,7 +1586,7 @@ Deno.serve(async (req) => {
         const path = `renave/atpv/ATPVE - ${String(emn.chassi).toUpperCase()}.pdf`;
         const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
         if (!up.error) {
-          const { data: pub } = admin.storage.from('moto-fotos').getPublicUrl(path);
+          const pub = { publicUrl: urlSemCache(admin, path) };
           patch.renave_atpv_url = pub?.publicUrl ?? null;
         }
         patch.renave_atpv_numero = pdf.body.numeroAtpv ?? null;
@@ -1693,7 +1703,7 @@ Deno.serve(async (req) => {
           const path = `renave/atpv/ATPVE VENDA - ${String(av.chassi).toUpperCase()}.pdf`;
           const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
           if (!up.error) {
-            const { data: pub } = admin.storage.from('moto-fotos').getPublicUrl(path);
+            const pub = { publicUrl: urlSemCache(admin, path) };
             patch.renave_saida_atpv_url = pub?.publicUrl ?? null;
           }
         }
@@ -1757,7 +1767,7 @@ Deno.serve(async (req) => {
           const bytes = Uint8Array.from(atob(crlve.body.pdfBase64), (c: string) => c.charCodeAt(0));
           const path = `renave/crlve/CRLVe - ${String(av.chassi || placa).toUpperCase()}.pdf`;
           const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
-          if (!up.error) patchCrlve.renave_crlve_url = admin.storage.from('moto-fotos').getPublicUrl(path).data?.publicUrl ?? null;
+          if (!up.error) patchCrlve.renave_crlve_url = urlSemCache(admin, path) ?? null;
         }
         let lido = crlve.body?.pdfCodigoSegurancaCrvBase64
           ? await extrairCodigoSegurancaDoAtpv(crlve.body.pdfCodigoSegurancaCrvBase64, 'crv')
@@ -1863,7 +1873,7 @@ Deno.serve(async (req) => {
         const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
         if (up.error) return json({ error: `Falha ao salvar o PDF: ${up.error.message}` }, 500);
         const patch: Record<string, unknown> = {
-          renave_termo_saida_url: admin.storage.from('moto-fotos').getPublicUrl(path).data?.publicUrl ?? null,
+          renave_termo_saida_url: urlSemCache(admin, path) ?? null,
           ...(r.body?.numeroTermoSaidaEstoque ? { renave_num_termo_saida: r.body.numeroTermoSaidaEstoque } : {}),
         };
         await persistirAvaliacao(admin, avaliacaoId, patch);
