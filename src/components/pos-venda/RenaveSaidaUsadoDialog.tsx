@@ -99,7 +99,10 @@ const RenaveSaidaUsadoDialog: React.FC<Props> = ({ open, onOpenChange, atendimen
 
   const cli = atendimento?.cliente || {};
   const enderecos: any[] = cli?.clientes_fornecedores_enderecos || [];
-  const end = enderecos.find((e) => e.tipo === 'fiscal') || enderecos[0] || {};
+  // Mesmo endereço que vai no ATPV-e (function renave, montarComprador): o residencial (ATPV)
+  // quando preenchido; senão o comercial (NF).
+  const end = enderecos.find((e) => e.tipo === 'residencial' && e.cidade && e.uf)
+    || enderecos.find((e) => e.tipo === 'fiscal') || enderecos[0] || {};
 
   const carregarAvaliacao = async () => {
     const { data } = await (supabase as any)

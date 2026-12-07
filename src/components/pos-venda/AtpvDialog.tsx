@@ -122,7 +122,11 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
   const emnId: string | undefined = estoque?.id;
   const chassi: string = estoque?.chassi || '';
   const cli = atendimento?.cliente || {};
-  const end = cli?.clientes_fornecedores_enderecos?.[0] || {};
+  // Mesmo endereço que vai no ATPV-e (function renave, montarComprador): o residencial (ATPV)
+  // quando preenchido; senão o comercial (NF).
+  const enderecosCli: any[] = cli?.clientes_fornecedores_enderecos || [];
+  const end = enderecosCli.find((e) => e.tipo === 'residencial' && e.cidade && e.uf)
+    || enderecosCli.find((e) => e.tipo === 'fiscal') || enderecosCli[0] || {};
 
   const renaveEntrouEstoque = !!estoque?.renave_id_estoque;
   const atpvEmitido = !!estoque?.renave_atpv_numero;
