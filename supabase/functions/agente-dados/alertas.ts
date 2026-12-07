@@ -1,7 +1,8 @@
 // deno-lint-ignore-file no-explicit-any
 // Alertas do agente para quem tem agente_dados_usuarios.alertas = true (WhatsApp do próprio agente):
 //   - custo do agente no mês passou de cada múltiplo de passo_custo_usd (US$ 10, 20, 30...);
-//   - tamanho do banco passou do limite de atenção (lembrete semanal enquanto continuar acima).
+//   - tamanho do banco passou do limite de atenção (lembrete semanal enquanto continuar acima);
+//   - lembretes com vencimento (agente_dados_lembretes), para os destinatários de cada um.
 // A chave em agente_dados_alertas impede repetir o mesmo alerta.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { conversaCom } from './whatsapp.ts';
@@ -31,6 +32,23 @@ function semanaIso(d: Date) {
   return `${ano}-W${String(semana).padStart(2, '0')}`;
 }
 
+/** Lembretes com vencimento: saem uma vez, de (vence_em - dias_antes) até o vencimento. */
+async function verificarLembretes(db: SupabaseClient, hoje: string) {
+  const { data: lembretes, error } = await db.from('agente_dados_lembretes')
+    .select('id, mensagem, vence_em, dias_antes, destinatarios').eq('ativo', true).gte('vence_em', hoje);
+  if (error) throw new Error(`lembretes: ${error.message}`);
+  for (const l of lembretes ?? []) {
+    const dias = Math.round((Date.parse(`${l.vence_em}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86400000);
+    if (dias > Number(l.dias_antes)) continue;
+    if (!await primeiraVez(db, `lembrete:${l.id}:${l.vence_em}`, `${dias} dia(s) antes`)) continue;
+    const { data: dest } = await db.from('agente_dados_usuarios').select('telefone').eq('ativo', true).in('nome', l.destinatarios ?? []);
+    const quando = dias === 0 ? '*Vence hoje.*' : `Faltam *${dias} dia${dias === 1 ? '' : 's'}*.`;
+    for (const d of dest ?? []) {
+      try { await conversaCom(d.telefone).texto(`*Aviso do Cérebro 299*\n${l.mensagem}\n${quando}`); } catch (e) { console.error('lembrete não enviado', e); }
+    }
+  }
+}
+
 export async function verificarAlertas(db: SupabaseClient, opts: { banco?: boolean } = {}) {
   const { data: cfg } = await db.from('agente_dados_config').select('*').maybeSingle();
   const passo = Number(cfg?.passo_custo_usd ?? 10);
@@ -48,8 +66,10 @@ export async function verificarAlertas(db: SupabaseClient, opts: { banco?: boole
     }
   }
 
-  // Tamanho do banco (na verificação diária).
+  // Tamanho do banco e lembretes (na verificação diária).
   if (opts.banco) {
+    const hoje = `${mes}-${String(agoraSP.getDate()).padStart(2, '0')}`;
+    try { await verificarLembretes(db, hoje); } catch (e) { console.error('lembretes', e); }
     const { data: mb, error } = await db.rpc('agente_dados_tamanho_banco_mb');
     if (error) throw new Error(`tamanho do banco: ${error.message}`);
     const tamanho = Number(mb ?? 0);

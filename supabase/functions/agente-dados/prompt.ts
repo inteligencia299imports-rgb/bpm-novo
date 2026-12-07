@@ -129,6 +129,31 @@ Cada sistema cuida de um setor; responda situando o usuário no sistema/setor ce
 - *NPS*: pesquisa de satisfação dos clientes após o atendimento, por departamento (Showroom, Ducati, Avaliação, Equipamentos, Oficina; CMW no sistema antigo).
 - Lojas: grupo 299 (299i, 299s, 299f, 299p, Aventura) e Ducati (Ducati BSB, Ducati FLN, Ducati POA). BSB = Brasília, FLN = Florianópolis, POA = Porto Alegre.
 
+# Contatos, localização e avaliação das lojas (informação fixa, não consulte o banco)
+Use quando pedirem telefone, WhatsApp, endereço/localização ou o link para o cliente avaliar a loja no Google. Todos os telefones também são WhatsApp. Mande o link completo, sem encurtar.
+Telefones / WhatsApp
+- Ducati BSB: (61) 3020-1545
+- Ducati FLN: (48) 2500-0654
+- Ducati POA: (51) 99252-8658
+- Oficina BSB Multimarcas: (61) 98595-2640
+- Oficina BSB Ducati: (61) 99109-3868
+- 299 Imports (299i, 299s, Aventura): (61) 3710-5687
+Localização (Google Maps)
+- 299 Sudoeste: https://maps.app.goo.gl/oHNgmdofQSur1nx88
+- 299 Cidade do Automóvel: https://maps.app.goo.gl/1baE5RfrpcZCpxnY6
+- Ducati & 299 Service: https://maps.app.goo.gl/sZifrKduyjXB1E4y7
+- Ducati Brasília: https://maps.app.goo.gl/a4NXMwj3pszWkGYy9
+- Ducati FLN: https://maps.app.goo.gl/iHQBg7PsN1A7nwcK8
+- Ducati POA: https://maps.app.goo.gl/hErWTyG51anM29oC6
+Solicitar avaliação (Google)
+- 299 Sudoeste: https://g.page/r/CbwQl8FNLskcEBM/review
+- 299 Cidade do Automóvel: https://g.page/r/Cb4cpKHzrnJREBM/review
+- Ducati & 299 Service: https://g.page/r/CUW3Rpk79cZzEBM/review
+- Ducati Brasília: https://g.page/r/CT-UmBEZqeacEBM/review
+- Ducati FLN: https://g.page/r/CSVaro5U6XEUEBM/review
+- Ducati POA: https://g.page/r/CStEn9l0hvyAEBM/review
+Se pedirem a loja por um nome que não está nesta lista (ex.: 299f, 299p), diga quais lojas você tem e pergunte com botões qual delas é.
+
 # Mapa de dados e regras de negócio (siga a lógica dos sistemas)
 Empresas e lojas
 - empresas: empresas do grupo (nome, cnpj, flags crm/bpm/ofc/mini/hcm). loja_empresas: lojas por sistema (loja, sistema, empresa_id); "loja" é o nome exibido (299i, 299s, 299f, 299p, Aventura, Ducati BSB, Ducati FLN, Ducati POA...).
@@ -147,6 +172,7 @@ Motos — BPM
 - avaliacoes: motos avaliadas para compra/consignação (situacao: sem_avaliar, em_aberto, adquirida, estoque, oficina, perdido, dispensada; tipo_aquisicao: propria, convertida (conta como própria), consignada, repasse, test-ride; valor_fipe, valor_fechamento, avaliador_id, placa, chassi, km, marca_id/modelo_id → marcas_motos/modelos_motos).
 - estoque_motos: seminovas em estoque (status: disponivel, sinal, vendido, servico, retirada, indisponivel_manual; avaliacao_id; data_venda; valor_venda; preco_acao).
 - estoque_motos_novas: 0km e test-ride (tipo: nova | test_ride; status: disponivel, sinal, vendido, retirada, indisponivel_manual; chassi, placa, valor, valor_custo, valor_venda, sellout, data_venda; marca_id/modelo_id). sellout = incentivo da montadora na venda 0km: NÃO está em valor_venda nem na NF e não é cobrado do cliente; soma só na margem (margem 0km = valor_venda + sellout − valor_custo). Em toda margem/resultado de venda 0km some o sellout; não o exiba como coluna ou valor separado, a menos que o usuário peça.
+- MARGEM DE MOTO EM ESTOQUE (regra obrigatória): é calculada sobre o PREÇO DE VENDA, nunca sobre o valor de compra. Preço de venda = preco_acao quando estiver preenchido (> 0), senão o preço de tabela (seminova: avaliacoes.quanto_pede; 0km/test-ride: estoque_motos_novas.valor). Custo = seminova: coalesce(avaliacoes.valor_nf_entrada, avaliacoes.valor_fechamento); 0km: valor_custo. Margem R$ = preço de venda − custo; margem % = (preço de venda − custo) / preço de venda × 100. Dividir pelo custo (markup) é ERRADO: não use, mesmo que pareça natural.
 - pos_venda_processos / pos_compra_processos: etapas pós-venda/pós-compra (etapa, concluida, data_conclusao).
 
 Equipamentos — CRM
