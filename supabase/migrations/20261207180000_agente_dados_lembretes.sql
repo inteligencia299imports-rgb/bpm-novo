@@ -20,13 +20,13 @@ revoke all on public.agente_dados_lembretes from agente_leitura, agente_rh;
 insert into public.agente_dados_lembretes (titulo, mensagem, vence_em, dias_antes, destinatarios) values
   ('Certificado A1 FAG (BB)',
    'O certificado digital A1 da *FAG SOLUCOES E COMERCIO DE VEICULOS LTDA* (CNPJ 49.580.035/0001-36) vence em *18/03/2027*. Renove e reenvie a cadeia de certificados no Portal Developers do Banco do Brasil para não interromper a integração.',
-   '2027-03-18', 5, array['Higor', 'Maurílio']),
+   '2027-03-18', 5, array['Higor', 'Maurílio', 'Alline']),
   ('Certificado A1 MMATOS (BB)',
    'O certificado digital A1 da *MMATOS COMERCIO DE VEICULOS E PECAS LTDA* (CNPJ 21.194.795/0001-96) vence em *19/05/2027*. Renove e reenvie a cadeia de certificados no Portal Developers do Banco do Brasil para não interromper a integração.',
-   '2027-05-19', 5, array['Higor', 'Maurílio']),
+   '2027-05-19', 5, array['Higor', 'Maurílio', 'Alline']),
   ('Certificado A1 FLN (BB)',
    'O certificado digital A1 da *INTERCONTINENTAL MOTORSPORT LTDA - FLN* (CNPJ 05.564.902/0001-74) vence em *26/11/2027*. Renove e reenvie a cadeia de certificados no Portal Developers do Banco do Brasil para não interromper a integração.',
-   '2027-11-26', 5, array['Higor', 'Maurílio']),
+   '2027-11-26', 5, array['Higor', 'Maurílio', 'Alline']),
   ('Certificado A1 POA (BB)',
    'O certificado digital A1 da *INTERCONTINENTAL MOTORSPORT LTDA - POA* (CNPJ 05.564.902/0002-55) vence em *01/12/2027*. Renove e reenvie a cadeia de certificados no Portal Developers do Banco do Brasil para não interromper a integração.',
-   '2027-12-01', 5, array['Higor', 'Maurílio']);
+   '2027-12-01', 5, array['Higor', 'Maurílio', 'Alline']);
