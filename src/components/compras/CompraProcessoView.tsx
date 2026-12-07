@@ -99,7 +99,7 @@ const CompraProcessoView: React.FC<Props> = ({
   if (aberta === BASE) tela = { context: contextoBase, botoes: [] };
   else if (aberta === 'avaliacao') tela = { context: 'avaliacao', botoes: [] };
   else if (aberta === 'aprovacao') tela = { context: 'pos_compra', botoes: [] };
-  else if (aberta === 'contrato') tela = { context: 'avaliacao', acao: pendente ? 'contrato' : undefined, botoes: ['proposta'] };
+  else if (aberta === 'contrato') tela = { context: 'avaliacao', acao: 'contrato', botoes: ['proposta'] }; // tela própria: abre sempre
   // Etapas com tela própria abrem nela (sempre, para ver o que já foi feito); o pop-up do Processo
   // fica só para o que é marcado nele (pedido do usuário, 2026-12-07).
   else if (aberta === 'nf_compra') tela = { context: contextoProcesso, acao: 'nfe', botoes: ['processo'] };

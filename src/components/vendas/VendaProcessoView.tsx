@@ -172,7 +172,8 @@ const VendaProcessoView: React.FC<Props> = ({
       <AtendimentoDetail
         key={etapaAberta}
         atendimento={atendimento}
-        acaoInicial={pendente(etapaAberta) ? ACAO_ATENDIMENTO[etapaAberta as EtapaVendaKey] : undefined}
+        // Proposta abre sempre a tela dela (mesmo concluída); Entrega é pop-up, só se pendente.
+        acaoInicial={etapaAberta === 'contrato' || pendente(etapaAberta) ? ACAO_ATENDIMENTO[etapaAberta as EtapaVendaKey] : undefined}
         botoesEtapa={etapaAberta === 'contrato' ? ['proposta'] : etapaAberta === 'entrega' ? ['entrega'] : []}
         rolagemNaPagina
         onClose={onClose}
