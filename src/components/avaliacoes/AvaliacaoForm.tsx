@@ -65,7 +65,8 @@ interface Props {
    */
   context?: 'avaliacao' | 'pos_compra' | 'consignacao';
   /** Abre a Proposta (contrato) ou o checklist do Processo ao carregar — barra de etapas da compra. */
-  acaoInicial?: 'contrato' | 'processo';
+  /** nfe = emissão da NF-e de compra/consignação; renave = entrada RENAVE (pós-compra). */
+  acaoInicial?: 'contrato' | 'processo' | 'nfe' | 'renave';
   /** Rola a página inteira em vez de só o conteúdo (cabeçalho não fica congelado). */
   rolagemNaPagina?: boolean;
   /** Barra de etapas: só os botões da etapa aberta (Proposta e/ou Processo). Sem a prop, todos. */
@@ -1068,7 +1069,10 @@ const AvaliacaoForm: React.FC<Props> = ({ avaliacaoId, onClose, context = 'avali
     const consig = isTipoConsignada(avaliacao.tipo_aquisicao);
     if (acaoInicial === 'contrato') {
       if (consig) setContratoConsignacaoOpen(true); else setContratoCompraOpen(true);
-    } else if (context === 'consignacao') setProcessoConsignacaoOpen(true);
+    } else if (acaoInicial === 'nfe') {
+      if (context === 'consignacao') setNfeConsignacaoOpen(true); else setNfeCompraOpen(true);
+    } else if (acaoInicial === 'renave' && context === 'pos_compra') setRenaveEntradaOpen(true);
+    else if (context === 'consignacao') setProcessoConsignacaoOpen(true);
     else if (context === 'pos_compra') setProcessoPosCompraOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [acaoInicial, loading, avaliacao]);

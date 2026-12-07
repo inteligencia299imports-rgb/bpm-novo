@@ -63,6 +63,13 @@ interface Props {
   onNavigateToPosCompra?: (avaliacaoId: string) => void;
   /** Abre o checklist do Processo assim que a tela carrega (barra de etapas da venda). */
   abrirProcessoAoAbrir?: boolean;
+  /**
+   * Barra de etapas: abre direto a tela própria da etapa (em vez do pop-up do Processo).
+   * renave = ATPV-e (0km) ou saída RENAVE (seminova); sem nenhum dos dois, abre o Processo.
+   */
+  telaInicial?: 'nfe_venda' | 'renave' | 'nfe_troca';
+  /** Avaliação da troca para telaInicial = nfe_troca. */
+  trocaNfCompraId?: string;
   /** Rola a página inteira em vez de só o conteúdo (cabeçalho não fica congelado). */
   rolagemNaPagina?: boolean;
   /** Barra de etapas: só os botões da etapa aberta. Sem a prop, todos. */
@@ -99,7 +106,7 @@ const InfoItem = ({ label, value }: { label: string; value: React.ReactNode }) =
   ) : null
 );
 
-const PosVendaDetail: React.FC<Props> = ({ item, onClose, statusColumns, statusField = 'pos_venda_status', processoProps, onStatusChanged, onNavigateToPosCompra, abrirProcessoAoAbrir, rolagemNaPagina, botoesEtapa }) => {
+const PosVendaDetail: React.FC<Props> = ({ item, onClose, statusColumns, statusField = 'pos_venda_status', processoProps, onStatusChanged, onNavigateToPosCompra, abrirProcessoAoAbrir, rolagemNaPagina, botoesEtapa, telaInicial, trocaNfCompraId }) => {
   const mostraBotao = (b: 'proposta' | 'entrega' | 'processo') => !botoesEtapa || botoesEtapa.includes(b);
   const AreaRolagem = rolagemNaPagina ? 'div' : ScrollArea;
   const [motosInteresse, setMotosInteresse] = useState<any[]>([]);
@@ -215,6 +222,19 @@ const PosVendaDetail: React.FC<Props> = ({ item, onClose, statusColumns, statusF
   // Seminova da venda (para a SAÍDA RENAVE) — o estoque RENAVE vive na avaliação dela.
   const motoSeminova = Object.values(estoqueData).find((e: any) => e?.fonte === 'seminova') as any | undefined;
   const avaliacaoSaidaRenaveId: string | undefined = motoSeminova?.avaliacao_id || motoSeminova?.avaliacao?.id;
+
+  // Tela própria da etapa (barra de etapas): abre uma vez, depois de carregar o estoque da venda.
+  const telaInicialFeita = React.useRef(false);
+  useEffect(() => {
+    if (!telaInicial || loading || telaInicialFeita.current) return;
+    telaInicialFeita.current = true;
+    if (telaInicial === 'nfe_venda') setNfeVendaOpen(true);
+    else if (telaInicial === 'nfe_troca') { if (trocaNfCompraId) abrirNfeTroca(trocaNfCompraId); else setProcessoOpen(true); }
+    else if (moto0km) setAtpvOpen(true);
+    else if (avaliacaoSaidaRenaveId) setSaidaRenaveOpen(true);
+    else setProcessoOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [telaInicial, loading]);
 
   const confirmarAprovacaoVenda = async () => {
     if (!aprovacaoPopup) return;
