@@ -48,8 +48,8 @@ const NF_COMPRA_CONSIGNACAO = 'NF-E DE COMPRA';
 // houver), NF de venda, liberação da BIN (o mesmo check do Estoque,
 // etapa normal com data/hora; o trigger trg_pos_venda_bin_sync espelha em
 // estoque_motos_novas.bin_liberada/bin_liberada_em), ATPV-e e EMPLACAMENTO/TRANSFERÊNCIA —
-// esta última encerra o pós-venda e só pode ser marcada com todas as NF-e e o
-// ATPV-e emitidos.
+// esta última encerra o pós-venda e pode ser marcada assim que todas as NF-e estiverem
+// emitidas (desde 2026-12-07 não exige o ATPV-e: a transferência pode ter sido feita fora).
 const BIN_0KM = 'LIBERAÇÃO DA BIN';
 const EMPLACAMENTO_0KM = 'EMPLACAMENTO/TRANSFERÊNCIA';
 const etapas0km = (temNfTroca: boolean) => [...(temNfTroca ? [NF_TROCA] : []), NF_VENDA, BIN_0KM, ATPV_E, EMPLACAMENTO_0KM];
@@ -440,12 +440,12 @@ const ProcessoDialog: React.FC<Props> = ({
   const nfVendaProducao = nfeVenda.emitida && nfeVenda.nfe?.ambiente === 'producao';
   // Estado da BIN ao abrir — pra registrar no histórico do estoque só quando muda.
   const binInicialRef = React.useRef(false);
-  // EMPLACAMENTO/TRANSFERÊNCIA (0km): todas as NF-e (troca e venda) e o ATPV-e emitidos.
+  // EMPLACAMENTO/TRANSFERÊNCIA (0km): todas as NF-e (troca e venda) emitidas. O ATPV-e não
+  // trava mais (pedido do usuário, 2026-12-07): a transferência pode ser marcada após a NF-e.
   const temNfTrocaEtapa = etapaNames.includes(NF_TROCA);
   const pendenciasEmplacamento: string[] = [];
   if (temNfTrocaEtapa && !(nfeTroca.emitida && nfeTroca.nfe?.ambiente === 'producao' && trocaRestantes === 0)) pendenciasEmplacamento.push('NF-e de entrada (troca)');
   if (!nfVendaProducao) pendenciasEmplacamento.push('NF-e de venda em produção');
-  if (!atpvEmitido) pendenciasEmplacamento.push('ATPV-e');
   const podeEmplacar = pendenciasEmplacamento.length === 0;
 
   const nfEmitidaDe = (etapa: string) =>
@@ -615,7 +615,7 @@ const ProcessoDialog: React.FC<Props> = ({
         }
       } else {
         // Default pos-venda behavior — a última etapa finaliza o processo:
-        // 0km encerra no EMPLACAMENTO/TRANSFERÊNCIA (após NF-e + ATPV-e); seminova na TRANSFERÊNCIA
+        // 0km encerra no EMPLACAMENTO/TRANSFERÊNCIA (após as NF-e); seminova na TRANSFERÊNCIA
         // FINALIZADA (checkbox manual).
         const finalConcluido = is0km
           ? (podeEmplacar && !!etapas.find(e => e.etapa === EMPLACAMENTO_0KM)?.concluida)
