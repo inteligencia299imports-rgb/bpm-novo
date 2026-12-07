@@ -304,10 +304,13 @@ async function montarComprador(
     .eq('id', atendimentoId).maybeSingle();
   const cli = (at as any)?.cliente;
   if (!cli?.cpf_cnpj) return { error: 'Comprador sem CPF/CNPJ no cadastro.' };
-  // Endereço COMERCIAL (tipo='fiscal') — o cliente pode ter mais de uma
-  // linha em clientes_fornecedores_enderecos; nunca confiar "na primeira".
-  const enderecosCli = (cli.clientes_fornecedores_enderecos || []) as Array<{ tipo?: string }>;
-  const end: any = enderecosCli.find((e) => e.tipo === 'fiscal') || enderecosCli[0] || {};
+  // Endereço do ATPV-e: o RESIDENCIAL (tipo='residencial', "Endereço Residencial (ATPV)" do
+  // cadastro de PJ) quando preenchido; senão o COMERCIAL (tipo='fiscal', o da NF). O cliente pode
+  // ter mais de uma linha em clientes_fornecedores_enderecos; nunca confiar "na primeira".
+  // Achado real 2026-12-07: PJ com NF no PA e endereço de ATPV em Brasília saiu com o do PA.
+  const enderecosCli = (cli.clientes_fornecedores_enderecos || []) as Array<{ tipo?: string; cidade?: string; uf?: string }>;
+  const residencial = enderecosCli.find((e) => e.tipo === 'residencial' && e.cidade && e.uf);
+  const end: any = residencial || enderecosCli.find((e) => e.tipo === 'fiscal') || enderecosCli[0] || {};
 
   let codigoMunicipio: number | undefined = codigoMunicipioInformado || undefined;
   if (!codigoMunicipio && end.cidade && end.uf) {
