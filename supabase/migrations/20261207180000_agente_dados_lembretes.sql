@@ -30,3 +30,10 @@ insert into public.agente_dados_lembretes (titulo, mensagem, vence_em, dias_ante
   ('Certificado A1 POA (BB)',
    'O certificado digital A1 da *INTERCONTINENTAL MOTORSPORT LTDA - POA* (CNPJ 05.564.902/0002-55) vence em *01/12/2027*. Renove e reenvie a cadeia de certificados no Portal Developers do Banco do Brasil para não interromper a integração.',
    '2027-12-01', 5, array['Higor', 'Maurílio', 'Alline']);
+
+-- M2 MATRIZ (AC SyngularID Multipla).
+insert into public.agente_dados_lembretes (titulo, mensagem, vence_em, dias_antes, destinatarios)
+select 'Certificado A1 M2 MATRIZ (BB)',
+       'O certificado digital A1 da *M2 COMERCIO DE EQUIPAMENTOS PARA MOTOS LTDA - MATRIZ* (CNPJ 15.490.693/0001-15) vence em *07/08/2027*. Renove e reenvie a cadeia de certificados no Portal Developers do Banco do Brasil para não interromper a integração.',
+       '2027-08-07', 5, array['Higor', 'Maurílio', 'Alline']
+ where not exists (select 1 from public.agente_dados_lembretes where titulo = 'Certificado A1 M2 MATRIZ (BB)');
