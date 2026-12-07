@@ -1425,6 +1425,72 @@ Deno.serve(async (req) => {
     }
 
     // ------ SAÍDA DE ESTOQUE + ATPV-e (na venda) ------
+    // ------ CONSULTAR SITUAÇÃO DE 0KM (só leitura na SERPRO) ------
+    // Moto com entrada/saída feita fora do BPM (ex.: direto no portal do RENAVE): procura o estoque
+    // do chassi no estabelecimento da empresa da moto (qualquer estado), atualiza id/estado no BPM e,
+    // se a saída já foi feita (FINALIZADO), baixa o ATPV-e — o que conclui a etapa Renave.
+    if (acao === 'situacao-0km') {
+      const emnId: string = body.estoque_moto_nova_id;
+      if (!emnId) return json({ error: 'estoque_moto_nova_id é obrigatório' }, 400);
+      const { data: emn } = await admin.from('estoque_motos_novas')
+        .select('id, chassi, empresa_id, renave_id_estoque, renave_placa, renave_renavam, renave_atpv_numero').eq('id', emnId).maybeSingle();
+      if (!emn?.chassi) return json({ error: 'Moto sem chassi cadastrado.' }, 409);
+      const chassiUp = String(emn.chassi).toUpperCase();
+      // Sem admin: consulta não entra no Histórico (igual ao estoque-status).
+      const ctx: RenaveLogCtx = {
+        operacao: acao, chassi: chassiUp, estoqueMotoNovaId: emnId, usuarioId: caller.id,
+        cnpjEstabelecimento: await cnpjDaEmpresa(admin, emn.empresa_id),
+      };
+
+      let est: any = null;
+      if (emn.renave_id_estoque) {
+        const r = await consultarEstoque(emn.renave_id_estoque, ctx);
+        if (r.status === 200) est = r.body;
+      }
+      if (!est) {
+        const le = await listarEstoques({ chassi: chassiUp }, ctx);
+        const lista = Array.isArray(le.body) ? le.body : (Array.isArray(le.body?.content) ? le.body.content : []);
+        const doChassi = lista.filter((x: any) => String(x?.chassi ?? '').toUpperCase() === chassiUp);
+        // Mais de um estoque do chassi (ex.: entrada cancelada e refeita): fica com o de maior id (o mais novo).
+        est = doChassi.sort((a: any, b: any) => Number(b?.id ?? 0) - Number(a?.id ?? 0))[0] ?? null;
+      }
+      if (!est) {
+        // Diagnóstico: a consulta de veículo diz se há restrição de estoque ativo (em outro estabelecimento).
+        const v = await consultarVeiculoPorChassi(chassiUp, ctx).catch(() => null);
+        const restricoes = Array.isArray(v?.body?.restricoes) ? v!.body.restricoes : [];
+        return json({
+          ok: true, encontrado: false, restricoes,
+          mensagem: restricoes.length
+            ? 'O RENAVE não mostra estoque deste chassi na empresa da moto, mas o veículo tem restrição ativa — provavelmente está no estoque de outro CNPJ.'
+            : 'O RENAVE não tem estoque deste chassi na empresa da moto (sem entrada, ou já transferido para fora do estoque).',
+        });
+      }
+
+      const estado = String(est.estado ?? '').toUpperCase() || null;
+      const patch: Record<string, unknown> = {
+        renave_id_estoque: est.id ?? est.idEstoque ?? emn.renave_id_estoque,
+        renave_estado: estado,
+        renave_placa: est.placa || emn.renave_placa || null,
+        renave_renavam: est.renavam || emn.renave_renavam || null,
+        renave_ultimo_erro: null,
+      };
+      if (est.saidaEstoque?.numeroTermoSaidaEstoque) patch.renave_num_termo_saida = est.saidaEstoque.numeroTermoSaidaEstoque;
+      let atpvNumero: string | null = emn.renave_atpv_numero ?? null;
+      if (estado === 'FINALIZADO' && !atpvNumero) {
+        const pdf = await pdfAtpvPorChassi(chassiUp, ctx);
+        if (pdf.status === 200 && pdf.body?.pdfAtpvBase64) {
+          const bytes = Uint8Array.from(atob(pdf.body.pdfAtpvBase64), (c) => c.charCodeAt(0));
+          const path = `renave/atpv/ATPVE - ${chassiUp}.pdf`;
+          const up = await admin.storage.from('moto-fotos').upload(path, bytes, { contentType: 'application/pdf', upsert: true });
+          if (!up.error) patch.renave_atpv_url = admin.storage.from('moto-fotos').getPublicUrl(path).data?.publicUrl ?? null;
+          atpvNumero = pdf.body.numeroAtpv ?? null;
+          patch.renave_atpv_numero = atpvNumero;
+        }
+      }
+      await persistir(admin, emnId, patch);
+      return json({ ok: true, encontrado: true, estado, id_estoque: patch.renave_id_estoque, atpv_numero: atpvNumero, estoque: est });
+    }
+
     if (acao === 'saida') {
       const emnId: string = body.estoque_moto_nova_id;
       const atendimentoId: string = body.atendimento_id;
