@@ -37,10 +37,13 @@ type Parte = 'parte1' | 'parte2';
 
 const AT_SELECT = `*, loja_empresas:loja_id(loja), cliente:clientes_fornecedores(*, clientes_fornecedores_enderecos(*)), motos_interesse(*, ${MARCA_MODELO_SELECT}), avaliacoes!avaliacoes_atendimento_id_fkey(*, ${MARCA_MODELO_SELECT})`;
 
-// Etapas que são feitas no checklist do Processo (abre direto nele).
+// Etapas que ficam no Pós-Venda / Intermediação (checklist do Processo e telas próprias).
 const ETAPAS_PROCESSO = new Set<EtapaVendaKey>([
   'vistoria', 'nf_compra', 'nf_venda', 'renave', 'transferencia',
 ]);
+// Etapas com tela própria abrem nela, não no pop-up do Processo (pedido do usuário, 2026-12-07):
+// NF Venda = emissão da NF-e de venda; Renave = ATPV-e (0km) ou saída RENAVE (seminova);
+// NF Compra = NF-e de compra da moto de troca. O pop-up fica só para o que é marcado nele.
 // Moto consignada: a vistoria fica na Parte 2 (consignante).
 const ETAPAS_PARTE2 = new Set<EtapaVendaKey>(['vistoria']);
 // Etapas feitas na própria tela do atendimento (Proposta e Entrega).
@@ -183,12 +186,19 @@ const VendaProcessoView: React.FC<Props> = ({
   } else {
     const consignada = base ? base !== 'pos_venda' : !!contexto?.consignada;
     const config = PARTE_CONFIG[parte];
+    const telaPropria =
+      etapaAberta === 'nf_venda' ? ('nfe_venda' as const)
+      : etapaAberta === 'renave' ? ('renave' as const)
+      : etapaAberta === 'nf_compra' && contexto?.trocaNfCompra ? ('nfe_troca' as const)
+      : undefined;
     conteudo = (
       <PosVendaDetail
         key={`${etapaAberta}-${parte}`}
         item={item}
         onClose={voltarParaNegociacao}
-        abrirProcessoAoAbrir={etapaAberta !== BASE && ETAPAS_PROCESSO.has(etapaAberta) && pendente(etapaAberta)}
+        abrirProcessoAoAbrir={etapaAberta !== BASE && ETAPAS_PROCESSO.has(etapaAberta) && !telaPropria && pendente(etapaAberta)}
+        telaInicial={telaPropria}
+        trocaNfCompraId={contexto?.trocaNfCompra ?? undefined}
         botoesEtapa={etapaAberta !== BASE && ETAPAS_PROCESSO.has(etapaAberta) ? ['processo'] : etapaAberta === 'aprovacao' ? ['proposta'] : []}
         rolagemNaPagina
         onNavigateToPosCompra={onNavigateToPosCompra}

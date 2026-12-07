@@ -36,6 +36,8 @@ export interface ContextoVenda {
   fonte: 'seminova' | '0km' | null;
   /** Moto consignada vendida (Intermediação). */
   consignada: boolean;
+  /** Avaliação da troca cuja NF de compra a etapa "NF Compra" abre (a 1ª pendente); null = abre o Processo. */
+  trocaNfCompra: string | null;
 }
 
 const LABELS: Record<EtapaVendaKey, string> = {
@@ -247,6 +249,11 @@ export async function carregarEtapasVenda(atendimentoId: string): Promise<{ etap
       const trava = concluida[k] ? null : pendenteAntes(k);
       return { key: k, label: LABELS[k], concluida: concluida[k], aguardando: trava ? LABELS[trava] : null, dias: diasDe(k) };
     }),
-    contexto: { fonte, consignada },
+    contexto: {
+      fonte,
+      consignada,
+      // Consignada: a NF de compra sai pela conversão, dentro do Processo — lá continua o pop-up.
+      trocaNfCompra: !consignada && trocaIds.length ? (trocaIds.find((id) => !compraFeitas.has(id)) ?? trocaIds[0]) : null,
+    },
   };
 }

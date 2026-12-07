@@ -95,11 +95,15 @@ const CompraProcessoView: React.FC<Props> = ({
   // Tela de cada etapa: AvaliacaoForm no contexto certo, só com o botão da etapa
   // e o pop-up dela aberto apenas se estiver pendente (pedido do usuário, 2026-11-22).
   const pendente = aberta !== BASE && !etapas.find((e) => e.key === aberta)?.concluida;
-  let tela: { context: ContextoTela; acao?: 'contrato' | 'processo'; botoes: ('proposta' | 'processo')[] };
+  let tela: { context: ContextoTela; acao?: 'contrato' | 'processo' | 'nfe' | 'renave'; botoes: ('proposta' | 'processo')[] };
   if (aberta === BASE) tela = { context: contextoBase, botoes: [] };
   else if (aberta === 'avaliacao') tela = { context: 'avaliacao', botoes: [] };
   else if (aberta === 'aprovacao') tela = { context: 'pos_compra', botoes: [] };
   else if (aberta === 'contrato') tela = { context: 'avaliacao', acao: pendente ? 'contrato' : undefined, botoes: ['proposta'] };
+  // Etapas com tela própria abrem nela (sempre, para ver o que já foi feito); o pop-up do Processo
+  // fica só para o que é marcado nele (pedido do usuário, 2026-12-07).
+  else if (aberta === 'nf_compra') tela = { context: contextoProcesso, acao: 'nfe', botoes: ['processo'] };
+  else if (aberta === 'renave' && !contexto?.consignada) tela = { context: contextoProcesso, acao: 'renave', botoes: ['processo'] };
   else if (ETAPAS_PROCESSO.has(aberta)) tela = { context: contextoProcesso, acao: pendente ? 'processo' : undefined, botoes: ['processo'] };
   else tela = { context: contextoBase, botoes: [] };
 
