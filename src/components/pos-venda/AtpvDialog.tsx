@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  ArrowLeft, Bike, User, FileText, Loader2, ExternalLink, AlertTriangle, History, PackagePlus, CheckCircle2, XCircle,
+  ArrowLeft, Bike, User, FileText, Loader2, ExternalLink, AlertTriangle, History, PackagePlus, CheckCircle2, XCircle, Search,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -79,6 +79,9 @@ const ENDPOINT_LABEL: Record<string, string> = {
 const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueMoto, onDone }) => {
   const { user } = useAuth();
   const [emitindo, setEmitindo] = useState(false);
+  // Consulta da situação no RENAVE (moto com entrada/saída feita fora do BPM).
+  const [consultando, setConsultando] = useState(false);
+  const [situacao, setSituacao] = useState<{ encontrado: boolean; estado?: string | null; atpv?: string | null; mensagem?: string } | null>(null);
   const [nfVenda, setNfVenda] = useState<any | null>(null);
   const [nfLoading, setNfLoading] = useState(true);
   const [estoque, setEstoque] = useState<any>(estoqueMoto);
@@ -320,6 +323,35 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
     }
   };
 
+  const consultarSituacao = async () => {
+    if (!emnId) return;
+    setConsultando(true);
+    try {
+      const { data: res, error } = await supabase.functions.invoke('renave', {
+        body: { acao: 'situacao-0km', estoque_moto_nova_id: emnId },
+      });
+      if (error || (res && res.error)) {
+        toast.error(res?.error || await extrairErroFuncao(error, 'Falha ao consultar o RENAVE'));
+        return;
+      }
+      setSituacao({ encontrado: !!res?.encontrado, estado: res?.estado ?? null, atpv: res?.atpv_numero ?? null, mensagem: res?.mensagem });
+      await recarregarEstoque();
+      if (res?.atpv_numero) toast.success(`ATPV-e encontrado — Nº ${res.atpv_numero}`);
+    } catch (e: any) {
+      toast.error(e?.message || 'Erro ao chamar o RENAVE');
+    } finally {
+      setConsultando(false);
+    }
+  };
+
+  // Estado do estoque no RENAVE em palavras (ciclo de vida da SERPRO).
+  const ESTADO_RENAVE: Record<string, string> = {
+    SOLICITADO: 'Entrada solicitada (aguardando confirmação)',
+    TRANSFERIDO: 'Transferido para o estabelecimento (aguardando confirmação)',
+    CONFIRMADO: 'Em estoque no RENAVE (saída/ATPV-e ainda não feita)',
+    FINALIZADO: 'Saída feita — ATPV-e emitido',
+  };
+
   if (!open) return null;
 
   const motoLabel = [estoque?.marca, estoque?.modelo].filter(Boolean).join(' ') || 'Moto 0km';
@@ -340,6 +372,12 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
             )}
           </h1>
         </div>
+        {!atpvEmitido && (
+          <Button size="sm" variant="outline" className="gap-1.5 shrink-0" disabled={consultando || !emnId} onClick={consultarSituacao}
+            title="Consulta no RENAVE se a moto já teve entrada ou saída (ex.: feita fora do BPM) e atualiza aqui">
+            {consultando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />} Consultar RENAVE
+          </Button>
+        )}
         {atpvEmitido && estoque?.renave_atpv_url && (
           <Button
             size="sm"
@@ -352,6 +390,15 @@ const AtpvDialog: React.FC<Props> = ({ open, onOpenChange, atendimento, estoqueM
       </div>
 
       <Separator />
+
+      {situacao && (
+        <div className={cn('rounded-md border px-3 py-2 text-sm', situacao.encontrado ? 'border-primary/30 bg-primary/5' : 'border-amber-500/40 bg-amber-500/10')}>
+          <span className="font-semibold">Situação no RENAVE: </span>
+          {situacao.encontrado
+            ? <>{ESTADO_RENAVE[situacao.estado ?? ''] ?? situacao.estado ?? '—'}{situacao.atpv ? ` · ATPV-e Nº ${situacao.atpv}` : ''}</>
+            : situacao.mensagem}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
