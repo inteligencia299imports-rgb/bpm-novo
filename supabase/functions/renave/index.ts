@@ -472,14 +472,21 @@ Deno.serve(async (req) => {
       // recusada ("CNPJ do estabelecimento não é o CNPJ do destinatário da nota fiscal").
       const cnpjDono = await cnpjDaEmpresa(admin, emn.empresa_id);
       const cnpjDestNf = (xml.match(/<dest>[\s\S]*?<CNPJ>(\d{14})<\/CNPJ>/i) || [])[1] ?? null;
-      const precisaTransferir = !!cnpjDestNf && !!cnpjDono && cnpjDestNf !== String(cnpjDono).replace(/\D/g, '');
+      // Achado real 2026-12-08 (mesmo chassi): a montadora corrigiu o pré-cadastro para a FLN e a
+      // entrada pela FAG passou a ser recusada ("CNPJ do estabelecimento solicitante é divergente do
+      // CNPJ informado pela montadora no pré-cadastro"). Por isso: tenta o destinatário da NF e, se a
+      // SERPRO recusar por divergência de CNPJ (pré-cadastro ou destinatário), tenta a dona da moto.
+      // Só precisa transferir se a entrada saiu por uma empresa diferente da dona.
+      const candidatosCnpj = [...new Set([cnpjDestNf, cnpjDono].filter((c): c is string => !!c))];
+      const cnpjDivergente = (m: string) => /pr[ée]-cadastro|destinat[áa]rio da nota fiscal/i.test(m);
+      let cnpjUsado: string | null = candidatosCnpj[0] ?? null;
 
-      const ctx: RenaveLogCtx = {
+      let ctx: RenaveLogCtx = {
         admin, operacao: acao, chassi, estoqueMotoNovaId: emnId, usuarioId: caller.id,
-        cnpjEstabelecimento: cnpjDestNf || cnpjDono,
+        cnpjEstabelecimento: cnpjUsado,
       };
 
-      const r = await entrarEstoqueZeroKm({
+      const dadosEntrada = {
         chassi: chassi.toUpperCase().replace(/\s/g, ''),
         chaveNotaFiscal: soChave(nfCompra.chave_nfe),
         valorCompra,
@@ -487,7 +494,14 @@ Deno.serve(async (req) => {
         dataHoraMedicaoHodometro: brasiliaNaiveIso(body.data_hora_medicao_hodometro),
         quilometragemHodometro: Number.isFinite(Number(body.quilometragem_hodometro)) ? Number(body.quilometragem_hodometro) : 0,
         cpfOperadorResponsavel: body.cpf_operador ? String(body.cpf_operador).replace(/\D/g, '') : undefined,
-      }, ctx);
+      };
+      let r = await entrarEstoqueZeroKm(dadosEntrada, ctx);
+      if (r.status !== 201 && r.status !== 200 && cnpjDivergente(erroRenave(r)) && candidatosCnpj.length > 1) {
+        cnpjUsado = candidatosCnpj[1];
+        ctx = { ...ctx, cnpjEstabelecimento: cnpjUsado };
+        r = await entrarEstoqueZeroKm(dadosEntrada, ctx);
+      }
+      const precisaTransferir = !!cnpjUsado && !!cnpjDono && cnpjUsado !== String(cnpjDono).replace(/\D/g, '');
 
       if (r.status !== 201 && r.status !== 200) {
         const msg = erroRenave(r);
@@ -636,14 +650,17 @@ Deno.serve(async (req) => {
       if (!emn) return json({ error: 'Moto 0km não encontrada' }, 404);
       if (!emn.chassi) return json({ error: 'Moto sem chassi cadastrado' }, 409);
 
-      const { data: nfSaida } = await admin.from('nfe_entradas')
+      const nfDaOperacao = async (operacao: string) => (await admin.from('nfe_entradas')
         .select('id, empresa_id, chave_nfe').eq('estoque_moto_nova_id', emnId)
-        .eq('operacao', 'transferencia_saida_0km').eq('status', 'processada').eq('ambiente', 'producao')
-        .order('created_at', { ascending: false }).limit(1).maybeSingle();
-      const { data: nfEntrada } = await admin.from('nfe_entradas')
-        .select('id, empresa_id, chave_nfe').eq('estoque_moto_nova_id', emnId)
-        .eq('operacao', 'transferencia_entrada_0km').eq('status', 'processada').eq('ambiente', 'producao')
-        .order('created_at', { ascending: false }).limit(1).maybeSingle();
+        .eq('operacao', operacao).eq('status', 'processada').eq('ambiente', 'producao')
+        .order('created_at', { ascending: false }).limit(1).maybeSingle()).data as any;
+      // Transferência regularizada (emitir-nfe-regularizacao, 2026-12-08 — Ducati 95V7G00AATM000027):
+      // a remessa em demonstração (6912/2912) foi substituída pela venda FAG -> FLN (6404, passo 3)
+      // e a entrada na FLN (2403, passo 4). Quando existem, são essas as notas da transferência.
+      const [regVenda, regEntrada] = await Promise.all([nfDaOperacao('regularizacao_p3_6404'), nfDaOperacao('regularizacao_p4_2403')]);
+      const regularizada = !!regVenda?.chave_nfe && !!regEntrada?.chave_nfe;
+      const nfSaida = regularizada ? regVenda : await nfDaOperacao('transferencia_saida_0km');
+      const nfEntrada = regularizada ? regEntrada : await nfDaOperacao('transferencia_entrada_0km');
       if (!nfSaida?.empresa_id || !nfEntrada?.empresa_id) {
         return json({ error: 'NF-e de transferência (saída e entrada) em produção não encontrada pra essa moto.' }, 409);
       }
@@ -718,15 +735,22 @@ Deno.serve(async (req) => {
         admin, operacao: acao, chassi: chassiUp, estoqueMotoNovaId: emnId, usuarioId: caller.id,
         cnpjEstabelecimento: cnpjDestino,
       };
-      const t = await transferirEntreEstabelecimentosZeroKm({
-        chassi: chassiUp, idAutorizacao,
-        chaveNotaFiscal: soChave(nfEntrada.chave_nfe), dataTransferenciaEstoque: dataTransferencia,
+      // Regularizada: a NF de compra da FLN é a venda da FAG (948); se a SERPRO recusar a
+      // nota, tenta a entrada emitida pela própria FLN (216). Fora disso, a entrada de sempre.
+      const chavesTransf = [...new Set((regularizada ? [nfSaida.chave_nfe, nfEntrada.chave_nfe] : [nfEntrada.chave_nfe]).map(soChave))];
+      const transferirCom = (chaveNotaFiscal: string) => transferirEntreEstabelecimentosZeroKm({
+        chassi: chassiUp, idAutorizacao: idAutorizacao!,
+        chaveNotaFiscal, dataTransferenciaEstoque: dataTransferencia,
         dataEntradaEstoque: dataTransferencia,
         dataHoraMedicaoHodometro: dataTransferencia,
         quilometragemHodometro: 0,
         valorCompra: valorVenda,
         cpfOperadorResponsavel: cpfOperador,
       }, ctxDestino);
+      let t = await transferirCom(chavesTransf[0]);
+      if (t.status !== 201 && t.status !== 200 && chavesTransf.length > 1 && /nota fiscal|chave/i.test(erroRenave(t))) {
+        t = await transferirCom(chavesTransf[1]);
+      }
       if (t.status !== 201 && t.status !== 200) {
         const msg = `Transferência (destino): ${erroRenave(t)}`;
         await persistir(admin, emnId, { renave_ultimo_erro: msg });
