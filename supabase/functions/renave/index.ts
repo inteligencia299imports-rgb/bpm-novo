@@ -478,7 +478,9 @@ Deno.serve(async (req) => {
       // SERPRO recusar por divergência de CNPJ (pré-cadastro ou destinatário), tenta a dona da moto.
       // Só precisa transferir se a entrada saiu por uma empresa diferente da dona.
       const candidatosCnpj = [...new Set([cnpjDestNf, cnpjDono].filter((c): c is string => !!c))];
-      const cnpjDivergente = (m: string) => /pr[ée]-cadastro|destinat[áa]rio da nota fiscal/i.test(m);
+      // "Serviço da nota fiscal indisponível" também: foi o que a SERPRO devolveu (2026-12-08, chassi
+      // 95V7G00AATM000027) pela FAG depois que o pré-cadastro passou para a FLN, sem nunca citar o CNPJ.
+      const cnpjDivergente = (m: string) => /pr[ée]-cadastro|destinat[áa]rio da nota fiscal|servi[çc]o da nota fiscal indispon[íi]vel/i.test(m);
       let cnpjUsado: string | null = candidatosCnpj[0] ?? null;
 
       let ctx: RenaveLogCtx = {
