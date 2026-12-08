@@ -503,6 +503,25 @@ Deno.serve(async (req) => {
         ctx = { ...ctx, cnpjEstabelecimento: cnpjUsado };
         r = await entrarEstoqueZeroKm(dadosEntrada, ctx);
       }
+      // Pré-cadastro na dona da moto, mas a NF da montadora destinada a outra empresa do grupo (Ducati
+      // 95V7G00AATM000027, 2026-12-08: pré-cadastro na FLN, NF 55366 para a FAG — a FAG recebe "serviço
+      // da nota fiscal indisponível" e a FLN "não é o destinatário"). Se a moto foi regularizada com a
+      // venda FAG -> dona (emitir-nfe-regularizacao, passo 3), tenta a entrada pela dona com essa NF.
+      if (r.status !== 201 && r.status !== 200 && cnpjDivergente(erroRenave(r)) && cnpjDono && cnpjDestNf && cnpjDestNf !== String(cnpjDono).replace(/\D/g, '')) {
+        const { data: nfRegVenda } = await admin.from('nfe_entradas').select('chave_nfe, valor_total')
+          .eq('estoque_moto_nova_id', emnId).eq('operacao', 'regularizacao_p3_6404')
+          .eq('status', 'processada').eq('ambiente', 'producao')
+          .order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (nfRegVenda?.chave_nfe) {
+          cnpjUsado = String(cnpjDono).replace(/\D/g, '');
+          ctx = { ...ctx, cnpjEstabelecimento: cnpjUsado };
+          r = await entrarEstoqueZeroKm({
+            ...dadosEntrada,
+            chaveNotaFiscal: soChave(nfRegVenda.chave_nfe),
+            valorCompra: Number(nfRegVenda.valor_total) || valorCompra,
+          }, ctx);
+        }
+      }
       const precisaTransferir = !!cnpjUsado && !!cnpjDono && cnpjUsado !== String(cnpjDono).replace(/\D/g, '');
 
       if (r.status !== 201 && r.status !== 200) {
