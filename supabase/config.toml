@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.nps-bot-notificar]
 verify_jwt = false
+
+[functions.emitir-nfe-regularizacao]
+verify_jwt = false
