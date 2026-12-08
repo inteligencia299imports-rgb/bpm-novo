@@ -472,14 +472,21 @@ Deno.serve(async (req) => {
       // recusada ("CNPJ do estabelecimento não é o CNPJ do destinatário da nota fiscal").
       const cnpjDono = await cnpjDaEmpresa(admin, emn.empresa_id);
       const cnpjDestNf = (xml.match(/<dest>[\s\S]*?<CNPJ>(\d{14})<\/CNPJ>/i) || [])[1] ?? null;
-      const precisaTransferir = !!cnpjDestNf && !!cnpjDono && cnpjDestNf !== String(cnpjDono).replace(/\D/g, '');
+      // Achado real 2026-12-08 (mesmo chassi): a montadora corrigiu o pré-cadastro para a FLN e a
+      // entrada pela FAG passou a ser recusada ("CNPJ do estabelecimento solicitante é divergente do
+      // CNPJ informado pela montadora no pré-cadastro"). Por isso: tenta o destinatário da NF e, se a
+      // SERPRO recusar por divergência de CNPJ (pré-cadastro ou destinatário), tenta a dona da moto.
+      // Só precisa transferir se a entrada saiu por uma empresa diferente da dona.
+      const candidatosCnpj = [...new Set([cnpjDestNf, cnpjDono].filter((c): c is string => !!c))];
+      const cnpjDivergente = (m: string) => /pr[ée]-cadastro|destinat[áa]rio da nota fiscal/i.test(m);
+      let cnpjUsado: string | null = candidatosCnpj[0] ?? null;
 
-      const ctx: RenaveLogCtx = {
+      let ctx: RenaveLogCtx = {
         admin, operacao: acao, chassi, estoqueMotoNovaId: emnId, usuarioId: caller.id,
-        cnpjEstabelecimento: cnpjDestNf || cnpjDono,
+        cnpjEstabelecimento: cnpjUsado,
       };
 
-      const r = await entrarEstoqueZeroKm({
+      const dadosEntrada = {
         chassi: chassi.toUpperCase().replace(/\s/g, ''),
         chaveNotaFiscal: soChave(nfCompra.chave_nfe),
         valorCompra,
@@ -487,7 +494,14 @@ Deno.serve(async (req) => {
         dataHoraMedicaoHodometro: brasiliaNaiveIso(body.data_hora_medicao_hodometro),
         quilometragemHodometro: Number.isFinite(Number(body.quilometragem_hodometro)) ? Number(body.quilometragem_hodometro) : 0,
         cpfOperadorResponsavel: body.cpf_operador ? String(body.cpf_operador).replace(/\D/g, '') : undefined,
-      }, ctx);
+      };
+      let r = await entrarEstoqueZeroKm(dadosEntrada, ctx);
+      if (r.status !== 201 && r.status !== 200 && cnpjDivergente(erroRenave(r)) && candidatosCnpj.length > 1) {
+        cnpjUsado = candidatosCnpj[1];
+        ctx = { ...ctx, cnpjEstabelecimento: cnpjUsado };
+        r = await entrarEstoqueZeroKm(dadosEntrada, ctx);
+      }
+      const precisaTransferir = !!cnpjUsado && !!cnpjDono && cnpjUsado !== String(cnpjDono).replace(/\D/g, '');
 
       if (r.status !== 201 && r.status !== 200) {
         const msg = erroRenave(r);
