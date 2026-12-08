@@ -2642,14 +2642,9 @@ Deno.serve(async (req) => {
   // dela é venda comum (5102/6102).
   const vendaNaturezaConsignada = viaVendaPosConsignacao
     && !(compraPosConsignacaoAutorizada as any)?.transferencia_destino_loja_id;
-  // Moto de REPASSE não tem NF-e de compra nem de venda — o processo segue
-  // sem nota (pedido do usuário, 2026-10-15; ver isRepasse no front).
-  if (tipo === 'compra' && (av as any)?.tipo_aquisicao === 'repasse') {
-    return jsonResponse({ error: 'Moto de repasse não tem NF-e de compra.' }, 409);
-  }
-  if (ehVenda && !ehVenda0km && (estoqueMoto?.avaliacao as any)?.tipo_aquisicao === 'repasse') {
-    return jsonResponse({ error: 'Moto de repasse não tem NF-e de venda.' }, 409);
-  }
+  // Moto de REPASSE: NF-e de compra e de venda são OPCIONAIS (pedido do usuário, 2026-11-30 e
+  // 2026-12-03) — quando emitidas, seguem exatamente a mesma operação da moto própria. O processo
+  // não exige a nota (ver isRepasse no front), mas a emissão não é bloqueada.
   if (tipo === 'compra') {
     if (av.consulta_realizada !== true) return jsonResponse({ error: 'A consulta veicular ainda não foi realizada.' }, 409);
     // Troca (moto entrando como parte de pagamento): não exige aprovação da
