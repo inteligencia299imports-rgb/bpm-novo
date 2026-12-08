@@ -8,6 +8,7 @@ import type { Conversa } from './whatsapp.ts';
 import { base64 } from './whatsapp.ts';
 import { gerarExcel, gerarPdf, nomeArquivo } from './arquivos.ts';
 import { gerarManual, nomeManual, type ManualSpec } from './manual.ts';
+import { gerarFolhasPonto } from './folha_ponto_gerar.ts';
 import { montarSvg, type GraficoSpec } from './grafico.ts';
 import { svgParaPng } from './grafico_png.ts';
 
@@ -159,6 +160,19 @@ const ferramentas: Anthropic.Tool[] = [
         },
       },
       required: ['titulo', 'area', 'subtitulo', 'paginas'],
+    },
+  },
+  {
+    name: 'gerar_folha_ponto',
+    description:
+      'Gera a FOLHA DE PONTO mensal em PDF (padrão do HCM/Setor de Inteligência: uma página por colaborador; vários colaboradores saem em páginas separadas do mesmo PDF) e envia ao usuário desta conversa. Antes, descubra o id de cada colaborador com consultar_banco (tabela funcionarios_hcm). Siga a seção "Folha de ponto".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        funcionario_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 60, description: 'ids (uuid) em funcionarios_hcm, na ordem desejada das páginas.' },
+        mes: { type: 'string', description: 'Mês de referência AAAA-MM (ex.: "2026-11").' },
+      },
+      required: ['funcionario_ids', 'mes'],
     },
   },
   {
@@ -412,6 +426,16 @@ export async function rodarAgente(opts: {
           r.manual = spec;
           r.arquivos.push({ formato: 'manual', titulo: spec.titulo, linhas: spec.paginas.length + 1 });
           resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: `Manual enviado (${spec.paginas.length + 1} páginas). Responda só com uma frase curta de confirmação, sem repetir o conteúdo.` });
+        } else if (bloco.name === 'gerar_folha_ponto') {
+          const f = await gerarFolhasPonto((sql) => consultar(db, sql, rh, chave), inp);
+          r.consultas.push({ objetivo: `folha de ponto ${inp.mes}`, sql: f.sql, linhas: f.paginas, ms: Date.now() - t0 });
+          if (!f.paginas) {
+            resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: f.aviso ?? 'Nenhum colaborador encontrado (ou sem acesso); nenhuma folha foi enviada.' });
+          } else {
+            await conversa.documento(f.nome, 'application/pdf', base64(f.bytes!), f.nome.replace(/.pdf$/, '').replace(/_/g, ' '));
+            r.arquivos.push({ formato: 'folha_ponto', titulo: f.nome, linhas: f.paginas });
+            resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: `Folha de ponto enviada (${f.paginas} página${f.paginas > 1 ? 's' : ''}: ${f.nomes.join(', ')}).${f.aviso ? ' ' + f.aviso : ''} Responda só com uma frase curta de confirmação, sem repetir os números.` });
+          }
         } else if (bloco.name === 'consumo_do_agente') {
           const c = await consumoDoAgente(db, inp);
           resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: JSON.stringify(c) });
