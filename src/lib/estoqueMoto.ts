@@ -8,7 +8,7 @@ import { nomeMarcaModelo } from '@/lib/marcaModelo';
  */
 export const ESTOQUE_MOTO_SELECT =
   '*, avaliacao:avaliacao_id(id, marca:marca_id(nome), modelo:modelo_id(nome), categoria, cor, cilindrada, placa, ' +
-  'ano_fabricacao, ano_modelo, km, quanto_pede, valor_fechamento, valor_nf_entrada, valor_quitacao, classificacao, tipo_aquisicao, chassi, renavam, ' +
+  'ano_fabricacao, ano_modelo, km, quanto_pede, valor_fechamento, valor_nf_entrada, trade_in, valor_quitacao, classificacao, tipo_aquisicao, chassi, renavam, ' +
   'tem_manual, tem_chave_reserva, manutencao_vencida, tem_acessorios, acessorios_descricao, crlv_url, resultado_consulta, ' +
   'pos_compra_status, observacoes, situacao, atendimento_id, atendimento:atendimento_id(loja_id)), ' +
   'atendimento_venda:atendimento_venda_id(vendedor_id)';
@@ -69,12 +69,15 @@ function camposDemonstracao(row: any, lojaMap?: Map<string, LojaInfo>) {
 /**
  * Margem da moto em estoque: sobre o preço de venda — preço ação quando houver, senão o preço de
  * tabela —, nunca sobre o valor de compra. margemPct = (venda − compra) / venda × 100.
+ * compra = custo da moto = valor de compra − trade-in (o trade-in soma na NF de entrada,
+ * mas não é custo — pedido do usuário, 2026-12-09).
  */
-export function margemEstoque(m: { preco?: number | string | null; preco_acao?: number | string | null; valor_compra?: number | string | null }) {
+export function margemEstoque(m: { preco?: number | string | null; preco_acao?: number | string | null; valor_compra?: number | string | null; trade_in?: number | string | null }) {
   const tabela = Number(m.preco) || 0;
   const acao = Number(m.preco_acao) || 0;
   const venda = acao > 0 ? acao : tabela;
-  const compra = Number(m.valor_compra) || 0;
+  const bruto = Number(m.valor_compra) || 0;
+  const compra = bruto > 0 ? bruto - (Number(m.trade_in) || 0) : 0;
   const margemAbs = venda - compra;
   return { preco: tabela, venda, compra, margemAbs, margemPct: venda > 0 ? (margemAbs / venda) * 100 : 0 };
 }
@@ -108,6 +111,7 @@ export function mapEstoqueMoto(row: any, lojaMap?: Map<string, LojaInfo>) {
     // emitir-nfe-compra: NF-e de entrada (documento fiscal real) primeiro;
     // cai no valor de fechamento interno quando a NF não foi registrada.
     valor_compra: av.valor_nf_entrada ?? av.valor_fechamento ?? null,
+    trade_in: av.trade_in ?? null,
     classificacao: av.classificacao ?? null,
     data_entrada: row?.created_at ?? null,
     tem_manual: av.tem_manual ?? null,
