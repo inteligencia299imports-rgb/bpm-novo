@@ -358,11 +358,13 @@ const RelatorioAvaliacoes: React.FC<RelatorioAvaliacoesProps> = ({ dateFrom, dat
       .map((r) => {
         const modelo = [r.marca, r.modelo].filter(Boolean).join(' ') || '-';
         const assertividade = r.previsaoCusto > 0 ? r.custosRealizados / r.previsaoCusto : 0;
-        // Trade-in (bônus da montadora na troca por 0km) NÃO entra na margem: o
-        // custo da moto é o Valor de Fechamento (pedido do usuário, 2026-11-03; de
-        // 19/10 até então o bônus abatia o fechamento). A coluna Trade-in é informativa.
-        const margemPrevista = r.quantoVende - r.valorFechamento - r.previsaoCusto;
-        const margemExecutada = r.quantoVende - r.valorFechamento - r.custosRealizados;
+        // Margem: o custo da moto é o Valor de Fechamento CRU = fechamento − trade-in.
+        // O fechamento (soma com o trade-in) é o valor da NF de entrada; o trade-in é
+        // bônus da troca e não custo (pedido do usuário, 2026-12-09; substitui a regra
+        // de 2026-11-03, em que o trade-in não abatia).
+        const custoMoto = r.valorFechamento - r.valorBonus;
+        const margemPrevista = r.quantoVende - custoMoto - r.previsaoCusto;
+        const margemExecutada = r.quantoVende - custoMoto - r.custosRealizados;
         return {
           id: r.id,
           cliente: r.nomeCliente || '-',

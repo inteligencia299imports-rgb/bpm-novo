@@ -65,7 +65,7 @@ interface AvaliacaoRow {
   id: string;
   quanto_vende: number | null; valor_fechamento: number | null;
   avaliacao_compra: number | null; avaliacao_consignacao: number | null;
-  /** Bônus trade-in (troca por 0km) — informativo; não entra no custo dos relatórios. */
+  /** Bônus trade-in (troca por 0km): abate do valor_fechamento no custo da margem (2026-12-09). */
   trade_in?: number | null;
   updated_at: string | null; created_at: string | null;
 }
@@ -270,15 +270,18 @@ export function computeRowMetrics(atend: AtendimentoRow, idx: ShowroomIndexes, m
     valorVendaReal = Number(estoque?.valor_venda ?? estoque?.preco_acao ?? estoque?.preco ?? 0);
   }
 
-  // Trade-in (bônus da montadora na troca por 0km) NÃO entra nos números: o custo
-  // da moto é o Valor de Fechamento (pedido do usuário, 2026-11-03; de 19/10 até
-  // então o bônus abatia o fechamento). O bônus só soma no líquido do contrato.
+  // Margem: custo = Valor de Fechamento CRU = fechamento − trade-in. O fechamento
+  // (soma com o trade-in) é o valor da NF de entrada; o trade-in é bônus da troca,
+  // não custo (pedido do usuário, 2026-12-09; substitui a regra de 2026-11-03).
+  // Só abate quando o custo veio do próprio fechamento da avaliação.
+  const tradeIn = nz(avaliacao?.valor_fechamento) != null ? Number(avaliacao?.trade_in || 0) : 0;
+  const custoMoto = valorFechamento - tradeIn;
 
   const taxaFixa = ['propria', 'convertida'].includes(tipo) ? 445 : 0;
   // Sellout (0km): receita da montadora, soma só na margem — nunca no valor cobrado/NF.
   const sellout = Number(estoque?.sellout || 0);
   const fatReal = valorVendaReal + sellout + (costs.custo_prev_cliente - costs.custo_real_cliente) + (costs.custo_oficina_loja_prev - costs.custo_oficina_loja_exec);
-  const margemPrevista = quantoVende + sellout - valorFechamento;
+  const margemPrevista = quantoVende + sellout - custoMoto;
   const margemOficina = (costs.custo_prev_cliente - costs.custo_real_cliente) + (costs.custo_oficina_loja_prev - costs.custo_oficina_loja_exec);
 
   // Abatimentos só aplicam quando a transferência foi para a Loja (ou tipo sem transferência: consignada/ducati/etc não têm)
@@ -288,8 +291,8 @@ export function computeRowMetrics(atend: AtendimentoRow, idx: ShowroomIndexes, m
     ? (taxaFixa + costs.custo_oficina_loja_exec + costs.custo_processo_loja + opLoja)
     : 0;
   const margemRealizada = aplicaAbatimentos
-    ? fatReal - (valorFechamento + taxaFixa + costs.custo_oficina_loja_exec + costs.custo_processo_loja + opLoja)
-    : fatReal - valorFechamento;
+    ? fatReal - (custoMoto + taxaFixa + costs.custo_oficina_loja_exec + costs.custo_processo_loja + opLoja)
+    : fatReal - custoMoto;
 
   return {
     // Test-Ride (0km) aparece como Test-Ride na listagem, não como 0km — conta como seminova.
