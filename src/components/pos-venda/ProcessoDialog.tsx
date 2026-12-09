@@ -198,9 +198,9 @@ const ProcessoDialog: React.FC<Props> = ({
   const nfeVendaDevolvida = useNfeDevolvida(tipoVenda, atendimentoId, nfeVenda.nfe?.created_at, open && hasNfVendaEtapa && nfeVenda.emitida && nfeVenda.nfe?.ambiente === 'producao');
   const nfeTrocaDevolvida = useNfeDevolvida('compra', trocaAvaliacaoId, nfeTroca.nfe?.created_at, open && !!trocaAvaliacaoId && nfeTroca.emitida && nfeTroca.nfe?.ambiente === 'producao');
 
-  // Moto em demonstração (2026-12-09): ainda é da empresa que enviou — a NF-e de venda
-  // só libera depois que o administrativo concluir a transferência definitiva.
-  const motoEmDemonstracao = !!estoqueMoto?.demonstracao_empresa_id;
+  // Moto em demonstração (2026-12-09): é vendida pela empresa que enviou — a NF-e de venda
+  // só libera depois do retorno da demonstração (Estoque > Transferir) e sai pelo CNPJ dela.
+  const motoEmDemonstracao = !!estoqueMoto?.demonstracao_empresa_id && !estoqueMoto?.demonstracao_retorno_nfe_id;
   const podeEmitirNfeVenda =
     !!estoqueMoto && ['vendido', 'sinal'].includes(estoqueMoto.status) && contratoVendaGerado && !motoEmDemonstracao;
 
@@ -291,8 +291,8 @@ const ProcessoDialog: React.FC<Props> = ({
         if ((mi as any)?.estoque_moto_id) {
           const eh0km = (mi as any).estoque_tipo === '0km';
           const cols = eh0km
-            ? 'id, status, demonstracao_empresa_id, demonstracao_empresa:demonstracao_empresa_id(nome), bin_liberada, bin_liberada_em, renave_id_estoque, renave_estado, renave_atpv_numero, renave_atpv_url, renave_ultimo_erro, renave_atualizado_em'
-            : 'id, status, demonstracao_empresa_id, demonstracao_empresa:demonstracao_empresa_id(nome), avaliacao:avaliacao_id(id, tipo_aquisicao, renave_id_estoque, renave_saida_em, renave_saida_ultimo_erro, renave_saida_atpv_numero)';
+            ? 'id, status, demonstracao_empresa_id, demonstracao_retorno_nfe_id, demonstracao_empresa:demonstracao_empresa_id(nome), bin_liberada, bin_liberada_em, renave_id_estoque, renave_estado, renave_atpv_numero, renave_atpv_url, renave_ultimo_erro, renave_atualizado_em'
+            : 'id, status, demonstracao_empresa_id, demonstracao_retorno_nfe_id, demonstracao_empresa:demonstracao_empresa_id(nome), avaliacao:avaliacao_id(id, tipo_aquisicao, renave_id_estoque, renave_saida_em, renave_saida_ultimo_erro, renave_saida_atpv_numero)';
           const { data: em } = await (supabase as any)
             .from(eh0km ? 'estoque_motos_novas' : 'estoque_motos')
             .select(cols)
@@ -756,7 +756,7 @@ const ProcessoDialog: React.FC<Props> = ({
                 if (!estoqueMoto) pendenciasEtapa.push('Moto do estoque vinculada à venda');
                 else if (!['vendido', 'sinal'].includes(estoqueMoto.status)) pendenciasEtapa.push('Moto marcada como vendida');
                 if (!contratoVendaGerado) pendenciasEtapa.push('Proposta de venda gerada');
-                if (motoEmDemonstracao) pendenciasEtapa.push('Transferência definitiva da moto em demonstração (setor administrativo)');
+                if (motoEmDemonstracao) pendenciasEtapa.push(`Retorno da demonstração (Estoque > Transferir); a NF-e sai pela ${estoqueMoto?.demonstracao_empresa?.nome || 'empresa dona'}`);
               }
               if (isNfTroca && !nfeTroca.emitida && !nfeTroca.pendente && vendaBloqueadaAprovacao) {
                 pendenciasEtapa.push('Aprovação da venda pelo gestor');

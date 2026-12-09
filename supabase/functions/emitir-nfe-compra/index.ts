@@ -853,9 +853,10 @@ async function resolverLojaOrigemTransferencia(
  * Moto em demonstração (pedido do usuário, 2026-12-09): transferência entre
  * empresas de raiz de CNPJ diferente sai como remessa em demonstração (CFOP
  * x912). A moto vai para a loja de destino, mas continua sendo da empresa que
- * enviou (`demonstracao_empresa_id`) e a NF-e de venda fica bloqueada até o
- * administrativo concluir a transferência definitiva (`demonstracao_concluida_em`,
- * gravado pelo Estoque).
+ * enviou (`demonstracao_empresa_id`). Quem vende ao cliente final é a dona: a
+ * NF-e de venda fica bloqueada até o retorno da demonstração (5913/6913 +
+ * 1913/2913, ver emitir-nfe-retorno-demonstracao, que grava
+ * `demonstracao_retorno_nfe_id`) e depois sai pelo CNPJ da dona.
  *
  * Recalcula a partir das NFs (idempotente): vale a última entrada de
  * transferência autorizada em produção. Chamado depois de toda mudança na
@@ -875,7 +876,7 @@ async function recalcularDemonstracao(admin: any, eh0km: boolean, fkVal: string 
 
   const [entrada, { data: estoque }] = await Promise.all([
     ultimaNf(eh0km ? 'transferencia_entrada_0km' : 'transferencia_entrada'),
-    admin.from(tabela).select('demonstracao_empresa_id, demonstracao_concluida_em').eq(tabelaFk, fkVal).maybeSingle(),
+    admin.from(tabela).select('demonstracao_empresa_id, demonstracao_concluida_em, demonstracao_retorno_nfe_id').eq(tabelaFk, fkVal).maybeSingle(),
   ]);
   if (!estoque) return;
   const depoisDaEntrada = (nf: any) => !!nf && new Date(nf.created_at).getTime() > new Date(entrada.created_at).getTime();
@@ -900,8 +901,14 @@ async function recalcularDemonstracao(admin: any, eh0km: boolean, fkVal: string 
       if (depoisDaEntrada(devolucao) || depoisDaEntrada(regularizacao)) dona = null;
     }
   }
-  if ((estoque.demonstracao_empresa_id ?? null) === dona) return;
-  const { error } = await admin.from(tabela).update({ demonstracao_empresa_id: dona }).eq(tabelaFk, fkVal);
+  // Retorno da demonstração já feito (entrada do retorno em produção, depois desta entrada).
+  let retornoId: string | null = null;
+  if (dona) {
+    const retorno = await ultimaNf('retorno_demonstracao_entrada');
+    if (depoisDaEntrada(retorno) && retorno.empresa_id === dona) retornoId = retorno.id;
+  }
+  if ((estoque.demonstracao_empresa_id ?? null) === dona && (estoque.demonstracao_retorno_nfe_id ?? null) === retornoId) return;
+  const { error } = await admin.from(tabela).update({ demonstracao_empresa_id: dona, demonstracao_retorno_nfe_id: retornoId }).eq(tabelaFk, fkVal);
   if (error) console.error('[recalcularDemonstracao]', tabela, fkVal, error.message);
 }
 
@@ -2225,6 +2232,11 @@ Deno.serve(async (req) => {
       }
       empresaId = empresaIdBody;
     }
+    // Moto em demonstração com o retorno feito: a NF-e de venda sai pelo CNPJ da dona, mesmo com o
+    // atendimento na loja de destino (pedido do usuário, 2026-12-09).
+    if (ehVenda && (estoqueMoto as any)?.demonstracao_empresa_id && (estoqueMoto as any)?.demonstracao_retorno_nfe_id) {
+      empresaId = (estoqueMoto as any).demonstracao_empresa_id;
+    }
   }
 
   const { data: empresa } = await admin
@@ -2585,17 +2597,19 @@ Deno.serve(async (req) => {
   // existe hardcoded pra FAG->MMATOS, tipo 'transferencia' — ainda não
   // parametrizado de forma genérica).
   if (ehVenda) {
-    // Moto em demonstração (2026-12-09): continua sendo da empresa que enviou; a NF-e de
-    // venda só sai depois que o administrativo concluir a transferência definitiva.
-    if ((estoqueMoto as any)?.demonstracao_empresa_id) {
-      const { data: empDemo } = await admin.from('empresas').select('nome')
-        .eq('id', (estoqueMoto as any).demonstracao_empresa_id).maybeSingle();
+    // Moto em demonstração (2026-12-09): é vendida pela empresa que enviou, depois do
+    // retorno da demonstração (empresaId já trocado para a dona, ver resolução da empresa).
+    const donaDemo = (estoqueMoto as any)?.demonstracao_empresa_id ?? null;
+    if (donaDemo && !(estoqueMoto as any)?.demonstracao_retorno_nfe_id) {
+      const { data: empDemo } = await admin.from('empresas').select('nome').eq('id', donaDemo).maybeSingle();
       return jsonResponse({
-        error: `Moto em demonstração enviada pela empresa ${empDemo?.nome || 'de origem'}. Solicite ao setor administrativo a transferência definitiva antes de emitir a NF-e de venda.`,
+        error: `Moto em demonstração da empresa ${empDemo?.nome || 'de origem'}. Emita antes o retorno da demonstração (Estoque > Transferir); depois a NF-e de venda sai pela ${empDemo?.nome || 'empresa de origem'}.`,
       }, 409);
     }
-    let empresaMoto: string | null = null;
-    if (ehVenda0km) {
+    let empresaMoto: string | null = donaDemo;
+    if (donaDemo) {
+      // já resolvida: a dona
+    } else if (ehVenda0km) {
       empresaMoto = (estoqueMoto as any)?.empresa_id ?? null;
     } else {
       const motoLojaId = (estoqueMoto as any)?.loja_id as string | null;

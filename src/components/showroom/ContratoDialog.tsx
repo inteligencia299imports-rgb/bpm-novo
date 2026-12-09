@@ -1679,6 +1679,15 @@ const ContratoDialog: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Moto em demonstração (2026-12-09): a dona fatura a venda, mesmo com o atendimento nesta loja. */}
+      {estItemNfe?.demonstracao_empresa && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive flex items-center gap-1.5">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          Moto em demonstração da empresa {estItemNfe.demonstracao_empresa}: a NF-e de venda sai pelo CNPJ da {estItemNfe.demonstracao_empresa}
+          {estItemNfe.demonstracao_retorno_nfe_id ? '.' : ', depois do retorno da demonstração (Estoque > Transferir).'}
+        </div>
+      )}
+
       {!ehNfe && vendaBloqueadaAprovacao && (
         <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 flex items-center gap-1.5">
           <AlertTriangle className="h-3.5 w-3.5" /> Proposta aguardando aprovação — o contrato de sinal já pode ser gerado; a proposta de venda libera após a aprovação do seu Gestor.

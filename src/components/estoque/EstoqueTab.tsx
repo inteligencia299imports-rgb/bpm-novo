@@ -81,6 +81,7 @@ interface EstoqueItem {
   // Moto em demonstração: empresa que enviou (dona fiscal); a loja é a de destino.
   demonstracao_empresa_id?: string | null;
   demonstracao_empresa?: string | null;
+  demonstracao_retorno_nfe_id?: string | null;
   uf?: string | null;
   status: string;
   observacoes: string | null;

@@ -20,6 +20,7 @@ import CancelarNfeDialog from '@/components/shared/CancelarNfeDialog';
 import { NfeDanfeButton } from '@/components/shared/NfeCabecalhoAcoes';
 import { buscarAbatimentosCliente } from '@/lib/abatimentosCliente';
 import AlertaDemonstracao from '@/components/estoque/AlertaDemonstracao';
+import RetornoDemonstracaoCard from '@/components/estoque/RetornoDemonstracaoCard';
 
 const formatCurrencyInput = (value: string): string => {
   const digits = value.replace(/\D/g, '');
@@ -45,6 +46,7 @@ interface EstoqueItemBasico {
   // Moto em demonstração: empresa que enviou (dona fiscal); a loja é a de destino.
   demonstracao_empresa_id?: string | null;
   demonstracao_empresa?: string | null;
+  demonstracao_retorno_nfe_id?: string | null;
 }
 
 interface Props {
@@ -95,40 +97,11 @@ const TransferenciaEstoqueDialog: React.FC<Props> = ({ open, onOpenChange, estoq
   const [destinoLojaId, setDestinoLojaId] = useState('');
   const [renaveInfo, setRenaveInfo] = useState<{ id_estoque: string | null; estado: string | null; ultimo_erro: string | null } | null>(null);
   const [renaveLoading, setRenaveLoading] = useState(false);
-  const { user, userName, role } = useAuth();
-  // Moto em demonstração (2026-12-09): o administrativo (e o master) conclui a transferência
-  // definitiva aqui — a moto passa a ser da empresa da loja onde está e a NF-e de venda libera.
+  const { user, role } = useAuth();
+  // Moto em demonstração (2026-12-09): a empresa dona vende direto ao cliente final, depois do
+  // retorno da demonstração (card abaixo). Emitem: administrativo, gerente e master.
   const emDemonstracao = !!estoqueItem?.demonstracao_empresa_id;
-  const podeConcluirDemo = emDemonstracao && (role === 'administrativo' || role === 'master');
-  const [confirmarDemo, setConfirmarDemo] = useState(false);
-  const [concluindoDemo, setConcluindoDemo] = useState(false);
-  useEffect(() => { if (!open) setConfirmarDemo(false); }, [open]);
-  const concluirDemonstracao = async () => {
-    if (!estoqueItem) return;
-    setConcluindoDemo(true);
-    try {
-      const { error } = await (supabase as any)
-        .from(eh0km ? 'estoque_motos_novas' : 'estoque_motos')
-        .update({ demonstracao_empresa_id: null, demonstracao_concluida_em: new Date().toISOString() })
-        .eq('id', estoqueItem.id);
-      if (error) throw error;
-      await supabase.from('status_history').insert({
-        entity_id: estoqueItem.id,
-        entity_type: 'estoque',
-        status: 'TRANSFERÊNCIA DEFINITIVA',
-        changed_by: user?.id || null,
-        changed_by_name: userName || null,
-        observacoes: `Demonstração encerrada: transferência definitiva da empresa ${estoqueItem.demonstracao_empresa || 'de origem'} para a ${estoqueItem.loja || 'loja de destino'}.`,
-      });
-      toast.success('Transferência definitiva concluída');
-      setConfirmarDemo(false);
-      onSuccess();
-    } catch (e: any) {
-      toast.error(e?.message || 'Erro ao concluir a transferência definitiva');
-    } finally {
-      setConcluindoDemo(false);
-    }
-  };
+  const podeEmitirRetorno = role === 'administrativo' || role === 'gerente' || role === 'master';
   const [funcionarioCpf, setFuncionarioCpf] = useState<string | null>(null);
   const [funcionarioCpfLoading, setFuncionarioCpfLoading] = useState(true);
   const [cpfOperador, setCpfOperador] = useState('');
@@ -437,33 +410,14 @@ const TransferenciaEstoqueDialog: React.FC<Props> = ({ open, onOpenChange, estoq
           {emDemonstracao && (
             <div className="space-y-2">
               <AlertaDemonstracao empresa={estoqueItem.demonstracao_empresa} />
-              {podeConcluirDemo && (
-                <div className="rounded-lg border p-3 text-sm space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-medium">Transferência definitiva</span>
-                    {!confirmarDemo && (
-                      <Button size="sm" onClick={() => setConfirmarDemo(true)}>
-                        <CheckCircle2 className="h-4 w-4 mr-1.5" /> Concluir transferência definitiva
-                      </Button>
-                    )}
-                  </div>
-                  {confirmarDemo && (
-                    <>
-                      <p className="text-xs text-muted-foreground">
-                        A moto deixa de estar em demonstração: passa a ser da empresa da loja {estoqueItem.loja || 'de destino'} e a
-                        NF-e de venda fica liberada. Confirme só depois que as notas da transferência definitiva (retorno da
-                        demonstração e venda entre as empresas) estiverem emitidas.
-                      </p>
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setConfirmarDemo(false)} disabled={concluindoDemo}>Cancelar</Button>
-                        <Button size="sm" onClick={concluirDemonstracao} disabled={concluindoDemo}>
-                          {concluindoDemo ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : null} Confirmar
-                        </Button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
+              <RetornoDemonstracaoCard
+                fonte={eh0km ? '0km' : 'seminova'}
+                estoqueId={estoqueItem.id}
+                empresaDona={estoqueItem.demonstracao_empresa ?? null}
+                loja={estoqueItem.loja ?? null}
+                podeEmitir={podeEmitirRetorno}
+                onConcluido={onSuccess}
+              />
             </div>
           )}
 
