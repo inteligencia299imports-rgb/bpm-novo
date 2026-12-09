@@ -681,6 +681,7 @@ async function aplicarEfeitosDevolucao(
         }
       }
     }
+    await recalcularDemonstracao(admin, eh0kmTransf, fkValOrigem);
   }
   return parcelasPagas;
 }
@@ -848,6 +849,62 @@ async function resolverLojaOrigemTransferencia(
   return { empresaOrigem, lojaId: lojaOrigemRow.id };
 }
 
+/**
+ * Moto em demonstração (pedido do usuário, 2026-12-09): transferência entre
+ * empresas de raiz de CNPJ diferente sai como remessa em demonstração (CFOP
+ * x912). A moto vai para a loja de destino, mas continua sendo da empresa que
+ * enviou (`demonstracao_empresa_id`) e a NF-e de venda fica bloqueada até o
+ * administrativo concluir a transferência definitiva (`demonstracao_concluida_em`,
+ * gravado pelo Estoque).
+ *
+ * Recalcula a partir das NFs (idempotente): vale a última entrada de
+ * transferência autorizada em produção. Chamado depois de toda mudança na
+ * transferência (autorização da entrada, cancelamento, devolução).
+ * Não encadeia: numa demonstração feita a partir de outra, a dona passa a
+ * ser a emitente da última saída.
+ */
+async function recalcularDemonstracao(admin: any, eh0km: boolean, fkVal: string | null | undefined): Promise<void> {
+  if (!fkVal) return;
+  const fkCol = eh0km ? 'estoque_moto_nova_id' : 'avaliacao_id';
+  const tabela = eh0km ? 'estoque_motos_novas' : 'estoque_motos';
+  const tabelaFk = eh0km ? 'id' : 'avaliacao_id';
+  const ultimaNf = async (operacao: string) => (await admin.from('nfe_entradas')
+    .select('id, created_at, empresa_id, natureza_operacao_id, transferencia_par_id')
+    .eq(fkCol, fkVal).eq('operacao', operacao).eq('status', 'processada').eq('ambiente', 'producao')
+    .order('created_at', { ascending: false }).limit(1).maybeSingle()).data as any;
+
+  const [entrada, { data: estoque }] = await Promise.all([
+    ultimaNf(eh0km ? 'transferencia_entrada_0km' : 'transferencia_entrada'),
+    admin.from(tabela).select('demonstracao_empresa_id, demonstracao_concluida_em').eq(tabelaFk, fkVal).maybeSingle(),
+  ]);
+  if (!estoque) return;
+  const depoisDaEntrada = (nf: any) => !!nf && new Date(nf.created_at).getTime() > new Date(entrada.created_at).getTime();
+
+  let dona: string | null = null;
+  if (entrada?.natureza_operacao_id) {
+    const { data: natureza } = await admin.from('naturezas_operacao').select('cfop').eq('id', entrada.natureza_operacao_id).maybeSingle();
+    const concluida = estoque.demonstracao_concluida_em
+      && new Date(estoque.demonstracao_concluida_em).getTime() > new Date(entrada.created_at).getTime();
+    if (String(natureza?.cfop ?? '').endsWith('912') && !concluida) {
+      const saida = entrada.transferencia_par_id
+        ? (await admin.from('nfe_entradas').select('empresa_id').eq('id', entrada.transferencia_par_id).maybeSingle()).data
+        : await ultimaNf(eh0km ? 'transferencia_saida_0km' : 'transferencia_saida');
+      if (saida?.empresa_id && saida.empresa_id !== entrada.empresa_id) dona = saida.empresa_id;
+    }
+    if (dona) {
+      // Desfeita (devolução da entrada) ou regularizada (venda definitiva, ver emitir-nfe-regularizacao).
+      const [devolucao, regularizacao] = await Promise.all([
+        ultimaNf(eh0km ? 'devolucao_transferencia_0km' : 'devolucao_transferencia'),
+        eh0km ? ultimaNf('regularizacao_p4_2403') : Promise.resolve(null),
+      ]);
+      if (depoisDaEntrada(devolucao) || depoisDaEntrada(regularizacao)) dona = null;
+    }
+  }
+  if ((estoque.demonstracao_empresa_id ?? null) === dona) return;
+  const { error } = await admin.from(tabela).update({ demonstracao_empresa_id: dona }).eq(tabelaFk, fkVal);
+  if (error) console.error('[recalcularDemonstracao]', tabela, fkVal, error.message);
+}
+
 // Pedido do usuário, 2026-09-30 (reforço sobre o caso real do chassi
 // 95V1200AATM000012, FAG -> Ducati POA): cancelar/devolver a ENTRADA de uma
 // transferência de estoque desfaz uma venda que já estivesse em andamento
@@ -1004,6 +1061,7 @@ async function aplicarCancelamento(
           }
         }
       }
+      await recalcularDemonstracao(admin, eh0kmTransf, fkValOrigem);
     }
   }
   // Compra da transferência de moto consignada (transferencia_destino_loja_id
@@ -2378,6 +2436,8 @@ Deno.serve(async (req) => {
           await admin.from('estoque_motos_novas').update({ loja_id: destinoLoja, empresa_id: destinoEmpresa }).eq('id', entityId);
         }
       }
+      if (tipo === 'transferencia_entrada') await recalcularDemonstracao(admin, false, avaliacaoId);
+      if (tipo === 'transferencia_entrada_0km') await recalcularDemonstracao(admin, true, entityId);
       // Devolução autorizada via polling: mesmos efeitos do caminho "emitir"
       // (ver aplicarEfeitosDevolucao). Só na TRANSIÇÃO pra autorizada — o
       // consultar pode rodar de novo sobre uma linha já processada, e os
@@ -2525,6 +2585,15 @@ Deno.serve(async (req) => {
   // existe hardcoded pra FAG->MMATOS, tipo 'transferencia' — ainda não
   // parametrizado de forma genérica).
   if (ehVenda) {
+    // Moto em demonstração (2026-12-09): continua sendo da empresa que enviou; a NF-e de
+    // venda só sai depois que o administrativo concluir a transferência definitiva.
+    if ((estoqueMoto as any)?.demonstracao_empresa_id) {
+      const { data: empDemo } = await admin.from('empresas').select('nome')
+        .eq('id', (estoqueMoto as any).demonstracao_empresa_id).maybeSingle();
+      return jsonResponse({
+        error: `Moto em demonstração enviada pela empresa ${empDemo?.nome || 'de origem'}. Solicite ao setor administrativo a transferência definitiva antes de emitir a NF-e de venda.`,
+      }, 409);
+    }
     let empresaMoto: string | null = null;
     if (ehVenda0km) {
       empresaMoto = (estoqueMoto as any)?.empresa_id ?? null;
@@ -3831,6 +3900,9 @@ Deno.serve(async (req) => {
         .update({ loja_id: destinoLojaIdBody, empresa_id: destinoEmpresaIdTransf })
         .eq('id', entityId);
     }
+    // Remessa em demonstração (x912): a empresa continua sendo a que enviou.
+    if (tipo === 'transferencia_entrada') await recalcularDemonstracao(admin, false, avaliacaoId);
+    if (tipo === 'transferencia_entrada_0km') await recalcularDemonstracao(admin, true, entityId);
     // Efeitos de negócio da devolução — mesma função no caminho da consulta
     // (autorização assíncrona), ver aplicarEfeitosDevolucao.
     if (TIPOS_DEVOLUCAO_COM_EFEITO.has(tipo)) {

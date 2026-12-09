@@ -47,6 +47,24 @@ export async function fetchLojaMap(): Promise<Map<string, LojaInfo>> {
   return map;
 }
 
+/** Nome da empresa pelo id, a partir do mapa de lojas (toda empresa de motos tem loja). */
+function nomeEmpresa(lojaMap: Map<string, LojaInfo> | undefined, empresaId: string | null | undefined): string | null {
+  if (!empresaId || !lojaMap) return null;
+  for (const li of lojaMap.values()) if (li.empresa_id === empresaId) return li.empresa;
+  return null;
+}
+
+/**
+ * Moto em demonstração (2026-12-09): transferida por remessa em demonstração (CFOP x912) — está na
+ * loja de destino, mas continua sendo da empresa que enviou. Nesse caso a Empresa exibida é a que
+ * enviou e a Loja é a de destino; `empresa_id` segue o da loja (filtro do picker do Atendimento, que
+ * precisa oferecer a moto na loja onde ela está).
+ */
+function camposDemonstracao(row: any, lojaMap?: Map<string, LojaInfo>) {
+  const id = row?.demonstracao_empresa_id ?? null;
+  return { demonstracao_empresa_id: id, demonstracao_empresa: id ? (nomeEmpresa(lojaMap, id) ?? 'de origem') : null };
+}
+
 /** Achata um registro de estoque_motos (seminova) para o formato "denormalizado" que as telas usam. */
 /**
  * Margem da moto em estoque: sobre o preço de venda — preço ação quando houver, senão o preço de
@@ -110,7 +128,8 @@ export function mapEstoqueMoto(row: any, lojaMap?: Map<string, LojaInfo>) {
     situacao_avaliacao: av.situacao ?? null,
     venda_vendedor_id: row?.atendimento_venda?.vendedor_id ?? null,
     loja: li?.loja ?? null,
-    empresa: li?.empresa ?? null,
+    empresa: (row?.demonstracao_empresa_id ? nomeEmpresa(lojaMap, row.demonstracao_empresa_id) : null) ?? li?.empresa ?? null,
+    ...camposDemonstracao(row, lojaMap),
     // empresa_id explícito (mesmo CNPJ) — precisa pra filtrar o picker de
     // "Moto de Interesse" do Atendimento pela mesma empresa da loja (evita
     // reservar/vender moto de outro CNPJ, achado real 2026-09-30).
@@ -163,7 +182,8 @@ export function mapEstoqueMotoNova(row: any, lojaMap?: Map<string, LojaInfo>) {
     pos_compra_status: null,
     venda_vendedor_id: row?.atendimento_venda?.vendedor_id ?? null,
     loja: li?.loja ?? null,
-    empresa: li?.empresa ?? null,
+    empresa: (row?.demonstracao_empresa_id ? nomeEmpresa(lojaMap, row.demonstracao_empresa_id) : null) ?? li?.empresa ?? null,
+    ...camposDemonstracao(row, lojaMap),
     uf: li?.uf ?? null,
     loja_origem: li?.loja ?? null,
   };

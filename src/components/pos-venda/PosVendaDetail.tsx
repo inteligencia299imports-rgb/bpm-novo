@@ -36,6 +36,7 @@ import ContratoConsignanteDialog from '@/components/intermediacao/ContratoConsig
 import StatusTimeline, { defaultFormatStatusLabel } from '@/components/shared/StatusTimeline';
 import { formatPersonName, formatNomeCliente, firstLastName, cn, formatDataNascimento } from '@/lib/utils';
 import { fetchEstoqueUnificado, type EstoqueFonte } from '@/lib/estoqueMoto';
+import AlertaDemonstracao from '@/components/estoque/AlertaDemonstracao';
 import { processarCnhAnexada, upsertCnhDoc, docIdentificacaoLabel, docIdentificacaoTipo, docIdentificacaoBucket, ehPessoaJuridica } from '@/lib/cnhAnexo';
 import { useNfeEmitida } from '@/hooks/useNfeEmitida';
 import { conferirDocVeiculo, removerDocDoStorage, substituirAtpv } from '@/lib/docVeiculoAnexo';
@@ -976,6 +977,7 @@ const PosVendaDetail: React.FC<Props> = ({ item, onClose, statusColumns, statusF
                               </Badge>
                             )}
                           </div>
+                          <AlertaDemonstracao empresa={estItem.demonstracao_empresa} />
                           {item.loja?.toLowerCase().startsWith('ducati') ? (
                             <div className="space-y-1">
                               {(mi.chassi || estItem.chassi) && (

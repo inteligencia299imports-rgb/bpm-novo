@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { ANOS_MOTO } from '@/types/crm';
 import { useMarcasModelos } from '@/hooks/useMarcasModelos';
 import { fetchEstoqueUnificado, type EstoqueFonte } from '@/lib/estoqueMoto';
+import AlertaDemonstracao from '@/components/estoque/AlertaDemonstracao';
 
 interface EstoqueOption {
   id: string;
@@ -26,6 +27,8 @@ interface EstoqueOption {
   empresaNome: string | null;
   /** Moto em oficina: estoque "Serviço" (voltou pra preparação) ou O.S. aberta no ofc. */
   emOficina: boolean;
+  /** Moto em demonstração: empresa que enviou (a NF-e de venda fica bloqueada). */
+  demonstracaoEmpresa: string | null;
 }
 
 interface Props {
@@ -96,6 +99,7 @@ const MotoCompraSection: React.FC<Props> = ({
           empresaId: m.empresa_id ?? null,
           empresaNome: m.empresa ?? null,
           emOficina: m.status === 'servico' || m.situacao_avaliacao === 'oficina',
+          demonstracaoEmpresa: m.demonstracao_empresa ?? null,
         });
 
         // Disponíveis + em "Serviço" (moto do estoque que voltou pra
@@ -261,6 +265,9 @@ const MotoCompraSection: React.FC<Props> = ({
                         {item.isTestRide ? 'TEST-RIDE' : '0KM'}
                       </span>
                     )}
+                    {item.demonstracaoEmpresa && (
+                      <span className="ml-2 text-[10px] font-semibold text-purple-700">DEMONSTRAÇÃO</span>
+                    )}
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -268,6 +275,7 @@ const MotoCompraSection: React.FC<Props> = ({
           </Command>
         </PopoverContent>
       </Popover>
+      <AlertaDemonstracao empresa={selectedItem?.demonstracaoEmpresa} />
     </div>
   );
 
