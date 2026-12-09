@@ -46,6 +46,8 @@ const PASSOS: Record<Passo, { titulo: (p: Props) => string; descricao: string }>
 const RetornoDemonstracaoCard: React.FC<Props> = (props) => {
   const { fonte, estoqueId, podeEmitir, onConcluido } = props;
   const [nfs, setNfs] = useState<Record<string, NfResumo | null>>({});
+  // Operação ainda não realizada em produção: homologação obrigatória antes (validar com o contador).
+  const [exigeHomologacao, setExigeHomologacao] = useState<Record<number, boolean>>({});
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState<{ passo: Passo; ambiente: Ambiente } | null>(null);
   const [justificativa, setJustificativa] = useState('');
@@ -59,6 +61,9 @@ const RetornoDemonstracaoCard: React.FC<Props> = (props) => {
       throw new Error((data as any)?.error || await extrairErroFuncao(error, 'Falha na NF-e do retorno'));
     }
     setNfs((s) => ({ ...s, [`${passo}-${ambiente}`]: (data as any)?.nfe ?? null }));
+    if (typeof (data as any)?.exige_homologacao === 'boolean') {
+      setExigeHomologacao((s) => ({ ...s, [passo]: (data as any).exige_homologacao }));
+    }
     return (data as any)?.nfe as NfResumo | null;
   }, [fonte, estoqueId]);
 
@@ -146,11 +151,22 @@ const RetornoDemonstracaoCard: React.FC<Props> = (props) => {
       </CardHeader>
       <CardContent className="space-y-3">
         {([1, 2] as Passo[]).map((p) => {
-          const anteriorOk = (a: Ambiente) => p === 1 || autorizada(1, a);
+          // Produção: passo anterior autorizado em produção e, em operação nunca realizada, este
+          // passo autorizado antes em homologação.
+          const homologacaoPendente = (a: Ambiente) => a === 'producao' && exigeHomologacao[p] !== false && !autorizada(p, 'homologacao');
+          const anteriorOk = (a: Ambiente) => (p === 1 || autorizada(1, a)) && !homologacaoPendente(a);
+          const motivo = (a: Ambiente) => (p !== 1 && !autorizada(1, a))
+            ? `Emita antes o passo 1 em ${a === 'producao' ? 'produção' : 'homologação'}`
+            : homologacaoPendente(a) ? 'Operação ainda não realizada: emita antes em homologação e valide com o contador' : undefined;
           return (
             <div key={p} className="space-y-1.5 rounded-lg border p-3">
               <p className="text-sm font-medium">{PASSOS[p].titulo(props)}</p>
               <p className="text-xs text-muted-foreground">{PASSOS[p].descricao}</p>
+              {exigeHomologacao[p] && !autorizada(p, 'producao') && (
+                <p className="text-xs text-amber-700">
+                  Operação ainda não realizada em produção: emita em homologação, valide o XML com o contador e só depois emita em produção.
+                </p>
+              )}
               {linhaNf(p, 'homologacao')}
               {linhaNf(p, 'producao')}
               {podeEmitir && (
@@ -162,7 +178,7 @@ const RetornoDemonstracaoCard: React.FC<Props> = (props) => {
                         size="sm"
                         variant={a === 'producao' ? 'default' : 'outline'}
                         disabled={!anteriorOk(a) || !!ocupado}
-                        title={anteriorOk(a) ? undefined : `Emita antes o passo 1 em ${a === 'producao' ? 'produção' : 'homologação'}`}
+                        title={motivo(a)}
                         onClick={() => executar('emitir', p, a)}
                       >
                         {ocupado === `emitir-${p}-${a}` && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}

@@ -106,6 +106,28 @@ async function origemIcms(admin: any, ctx: Contexto): Promise<number> {
   return orig != null ? Number(orig) : 0;
 }
 
+/**
+ * Natureza 913 do passo e se ela já foi usada em produção. Operação nunca realizada (natureza
+ * sem NF-e autorizada em produção) exige a NF-e do passo autorizada antes em homologação, para
+ * validar com o contador (pedido do usuário, 2026-12-09).
+ */
+async function naturezaDoPasso(admin: any, ctx: Contexto, passo: 1 | 2) {
+  const emitente = passo === 1 ? ctx.portadora : ctx.dona;
+  const contraparte = passo === 1 ? ctx.dona : ctx.portadora;
+  const [{ data: e1 }, { data: e2 }] = await Promise.all([
+    admin.from('empresas').select('uf').eq('id', emitente).maybeSingle(),
+    admin.from('empresas').select('uf').eq('id', contraparte).maybeSingle(),
+  ]);
+  const interna = String(e1?.uf ?? '').toUpperCase() === String(e2?.uf ?? '').toUpperCase();
+  const cfop = passo === 1 ? (interna ? '5913' : '6913') : (interna ? '1913' : '2913');
+  const { data: nat } = await admin.from('naturezas_operacao').select('id')
+    .eq('empresa_id', emitente).eq('cfop', cfop).order('variacao', { ascending: true }).limit(1).maybeSingle();
+  if (!nat) return { cfop, validadaEmProducao: false };
+  const { data: usada } = await admin.from('nfe_entradas').select('id')
+    .eq('natureza_operacao_id', nat.id).eq('ambiente', 'producao').eq('status', 'processada').limit(1).maybeSingle();
+  return { cfop, validadaEmProducao: !!usada };
+}
+
 /** Monta o payload do passo (sem enviar). */
 async function montar(admin: any, ctx: Contexto, passo: 1 | 2, ambiente: FocusAmbiente) {
   const emitente = passo === 1 ? ctx.portadora : ctx.dona;
@@ -343,13 +365,14 @@ Deno.serve(async (req) => {
 
   if (acao === 'consultar') {
     const linha = await ultimaDoPasso(admin, ctx, passo, ambiente);
-    if (!linha) return json({ nfe: null });
+    const exige_homologacao = !(await naturezaDoPasso(admin, ctx, passo)).validadaEmProducao;
+    if (!linha) return json({ nfe: null, exige_homologacao });
     // Só consulta a Focus enquanto a SEFAZ processa; autorizada/cancelada/erro já estão gravadas.
-    if (!token || !linha.ref_externa || linha.status !== 'processando_itens') return json({ nfe: resumo(linha) });
+    if (!token || !linha.ref_externa || linha.status !== 'processando_itens') return json({ nfe: resumo(linha), exige_homologacao });
     const antes = linha.status;
     const atual = await atualizar(admin, linha, base, token);
     if (atual.status !== antes) await aplicarEfeito(admin, ctx, atual);
-    return json({ nfe: resumo(atual) });
+    return json({ nfe: resumo(atual), exige_homologacao });
   }
 
   if (!token) return json({ error: `Focus sem token de ${ambiente} (ou desabilitada) para a empresa emitente.` }, 409);
@@ -382,6 +405,15 @@ Deno.serve(async (req) => {
   const existente = await ultimaDoPasso(admin, ctx, passo, ambiente);
   if (existente && (existente.status === 'processada' || existente.status === 'processando_itens')) {
     return json({ error: `Este passo já tem NF-e ${existente.status === 'processada' ? 'autorizada' : 'em processamento'} em ${ambiente}.`, nfe: resumo(existente) }, 409);
+  }
+  if (ambiente === 'producao') {
+    const nat = await naturezaDoPasso(admin, ctx, passo);
+    if (!nat.validadaEmProducao) {
+      const hom = await ultimaDoPasso(admin, ctx, passo, 'homologacao');
+      if (hom?.status !== 'processada') {
+        return json({ error: `Operação ${nat.cfop} ainda não realizada em produção: emita antes em homologação e valide com o contador.` }, 409);
+      }
+    }
   }
   const m = await montar(admin, ctx, passo, ambiente);
   if ('erro' in m) return json({ error: m.erro }, 409);
