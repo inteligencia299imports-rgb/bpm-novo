@@ -266,7 +266,7 @@ const MotoCompraSection: React.FC<Props> = ({
                       </span>
                     )}
                     {item.demonstracaoEmpresa && (
-                      <span className="ml-2 text-[10px] font-semibold text-purple-700">DEMONSTRAÇÃO</span>
+                      <span className="ml-2 text-[10px] font-semibold text-destructive">DEMONSTRAÇÃO</span>
                     )}
                   </CommandItem>
                 ))}
