@@ -28,7 +28,8 @@ import TransferenciaEstoqueDialog from '@/components/estoque/TransferenciaEstoqu
 import AlterarPrecoDialog from '@/components/estoque/AlterarPrecoDialog';
 import TestRideDialog from '@/components/estoque/TestRideDialog';
 import PlacaDialog from '@/components/estoque/PlacaDialog';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import AlertaDemonstracao from '@/components/estoque/AlertaDemonstracao';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   Popover,
   PopoverAnchor,
@@ -76,6 +77,10 @@ interface EstoqueItem {
   loja?: string | null;
   loja_id?: string | null;
   loja_origem?: string | null;
+  fonte?: string | null;
+  // Moto em demonstração: empresa que enviou (dona fiscal); a loja é a de destino.
+  demonstracao_empresa_id?: string | null;
+  demonstracao_empresa?: string | null;
   uf?: string | null;
   status: string;
   observacoes: string | null;
@@ -151,7 +156,7 @@ const formatCurrency = (value: number | null) => {
 };
 
 const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
-  const { role, user } = useAuth();
+  const { role, user, userName } = useAuth();
   const [items, setItems] = useState<EstoqueItem[]>([]);
   // avaliacao_id das motos com quitação do financiamento já paga (as demais com valor_quitacao > 0 mostram alerta).
   const [quitacaoPaga, setQuitacaoPaga] = useState<Set<string> | null>(null);
@@ -185,6 +190,35 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
   const [transferenciaItem, setTransferenciaItem] = useState<EstoqueItem | null>(null);
   const [testRideItem, setTestRideItem] = useState<EstoqueItem | null>(null);
   const [placaItem, setPlacaItem] = useState<EstoqueItem | null>(null);
+  // Moto em demonstração: o administrativo conclui a transferência definitiva (libera a NF-e de venda).
+  const [concluirDemoItem, setConcluirDemoItem] = useState<EstoqueItem | null>(null);
+  const [concluindoDemo, setConcluindoDemo] = useState(false);
+  const concluirDemonstracao = async () => {
+    if (!concluirDemoItem) return;
+    setConcluindoDemo(true);
+    try {
+      const { error } = await (supabase as any)
+        .from(concluirDemoItem.fonte === '0km' ? 'estoque_motos_novas' : 'estoque_motos')
+        .update({ demonstracao_empresa_id: null, demonstracao_concluida_em: new Date().toISOString() })
+        .eq('id', concluirDemoItem.id);
+      if (error) throw error;
+      await supabase.from('status_history').insert({
+        entity_id: concluirDemoItem.id,
+        entity_type: 'estoque',
+        status: 'TRANSFERÊNCIA DEFINITIVA',
+        changed_by: user?.id || null,
+        changed_by_name: userName || null,
+        observacoes: `Demonstração encerrada: transferência definitiva da empresa ${concluirDemoItem.demonstracao_empresa || 'de origem'} para a ${concluirDemoItem.loja || 'loja de destino'}.`,
+      });
+      toast.success('Transferência definitiva concluída');
+      setConcluirDemoItem(null);
+      fetchEstoque();
+    } catch (e: any) {
+      toast.error(e?.message || 'Erro ao concluir a transferência definitiva');
+    } finally {
+      setConcluindoDemo(false);
+    }
+  };
   const [idsWithNfeVenda0km, setIdsWithNfeVenda0km] = useState<Set<string>>(new Set());
   const [idsWithNfeVendaSeminova, setIdsWithNfeVendaSeminova] = useState<Set<string>>(new Set());
   const [idsComTransferencia0kmProducao, setIdsComTransferencia0kmProducao] = useState<Set<string>>(new Set());
@@ -450,8 +484,8 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
     'Pós-Compra': 'pos_compra', 'Consignação': 'consignacao', 'Publicação': 'publicacoes',
     'Preparação': 'preparacao',
   };
-  const getNavigationOptions = (item: EstoqueItem) =>
-    getNavigationOptionsBase(item).filter((opt) => {
+  const getNavigationOptions = (item: EstoqueItem) => {
+    const opts = getNavigationOptionsBase(item).filter((opt) => {
       const aba = ABA_DO_ATALHO[opt.label];
       if (aba && !podeAcessarAba(aba, role)) return false;
       if (role !== 'avaliador') return true;
@@ -459,6 +493,16 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
       // Preparação: só o atalho de navegação (moto em serviço), não o "reenviar".
       return opt.label === 'Preparação' && item.status === 'servico';
     });
+    // Moto em demonstração: só o administrativo (e o master) conclui a transferência definitiva.
+    if (item.demonstracao_empresa_id && (role === 'administrativo' || role === 'master')) {
+      opts.push({
+        label: 'Concluir transferência definitiva',
+        icon: <ArrowRightLeft className="h-4 w-4" />,
+        action: () => setConcluirDemoItem(item),
+      });
+    }
+    return opts;
+  };
 
   const getNavigationOptionsBase = (item: EstoqueItem) => {
     const options: { label: string; icon: React.ReactNode; action: () => void }[] = [];
@@ -935,6 +979,14 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
                                 <span className="text-foreground">{item.empresa}</span>
                               </>
                             )}
+                            {/* Loja onde a moto está (pedido do usuário, 2026-12-09). Em demonstração é a de
+                                destino, e a Empresa acima continua sendo a que enviou. */}
+                            {item.loja && (
+                              <>
+                                <span className="text-muted-foreground">Loja</span>
+                                <span className={item.demonstracao_empresa_id ? 'text-purple-700 font-medium' : 'text-foreground'}>{item.loja}</span>
+                              </>
+                            )}
                             {/* Quitação = pagamento da COMPRA da moto (compromisso de despesa no financeiro),
                                 só para 0km e test-ride (pedido do usuário, 2026-11-30). Nunca mostra valor:
                                 "Em aberto" ou a data do pagamento em verde. Sem compromisso lançado, não aparece. */}
@@ -973,6 +1025,8 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
                               <span>Transferência para loja pendente</span>
                             </div>
                           )}
+
+                          <AlertaDemonstracao empresa={item.demonstracao_empresa} />
 
                           {/* Enquanto a busca não volta (null), não mostra — evita piscar o alerta em moto já paga. */}
                           {item.tipo !== '0km' && item.avaliacao_id && Number(item.valor_quitacao || 0) > 0 && quitacaoPaga && !quitacaoPaga.has(item.avaliacao_id) && (
@@ -1129,6 +1183,31 @@ const EstoqueTab = ({ onNavigateToTab }: EstoqueTabProps = {}) => {
           }}
         />
       )}
+
+      <Dialog open={!!concluirDemoItem} onOpenChange={(open) => { if (!open && !concluindoDemo) setConcluirDemoItem(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Concluir transferência definitiva</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 text-sm">
+            <p>
+              <span className="font-medium">{[concluirDemoItem?.marca, concluirDemoItem?.modelo].filter(Boolean).join(' ')}</span>
+              {concluirDemoItem?.chassi ? ` · ${concluirDemoItem.chassi}` : concluirDemoItem?.placa ? ` · ${concluirDemoItem.placa}` : ''}
+            </p>
+            <p className="text-muted-foreground">
+              A moto deixa de estar em demonstração: passa a ser da empresa da loja {concluirDemoItem?.loja || 'de destino'} e a
+              NF-e de venda fica liberada. Confirme só depois que as notas da transferência definitiva (retorno da
+              demonstração e venda entre as empresas) estiverem emitidas.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConcluirDemoItem(null)} disabled={concluindoDemo}>Cancelar</Button>
+            <Button onClick={concluirDemonstracao} disabled={concluindoDemo}>
+              {concluindoDemo ? 'Concluindo…' : 'Confirmar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <StatusChangeDialog
         open={!!statusChangeItem}

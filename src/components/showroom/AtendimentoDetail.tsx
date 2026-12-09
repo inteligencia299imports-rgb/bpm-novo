@@ -19,6 +19,7 @@ import { processarCnhAnexada, upsertCnhDoc, docIdentificacaoLabel, docIdentifica
 import { removerCrlvDoStorage } from '@/lib/crlvAnexo';
 import { conferirDocVeiculo, removerDocDoStorage, substituirAtpv } from '@/lib/docVeiculoAnexo';
 import { fetchEstoqueUnificado, type EstoqueFonte } from '@/lib/estoqueMoto';
+import AlertaDemonstracao from '@/components/estoque/AlertaDemonstracao';
 import { MARCA_MODELO_SELECT, flattenMarcaModeloList } from '@/lib/marcaModelo';
 import { BPM_PROJETO_ID } from '@/lib/projeto';
 import type { Atendimento, MotoInteresse, Avaliacao, SituacaoShowroom } from '@/types/crm';
@@ -1080,6 +1081,7 @@ const AtendimentoDetail: React.FC<Props> = ({ atendimento, onClose, onEdit, onDe
                             {estItem.observacoes}
                           </div>
                         )}
+                        <AlertaDemonstracao empresa={estItem.demonstracao_empresa} />
                         {atendimento.loja?.toLowerCase().startsWith('ducati') ? (
                           <>
                             {(moto.chassi || estItem.chassi) && (
