@@ -513,6 +513,9 @@ const ProcessoDialog: React.FC<Props> = ({
     );
   };
 
+  // Parte 2 da Intermediação: a previsão de pagamento só é exibida (data das formas de pagamento).
+  const previsaoPelasFormas = !!showContratoConsignante;
+
   const clearDate = (etapa: string) => {
     setEtapas(prev =>
       prev.map(e =>
@@ -528,7 +531,9 @@ const ProcessoDialog: React.FC<Props> = ({
     }
     setSaving(true);
     try {
-      const rows = etapas.map(e => ({
+      // Intermediação Parte 2: a PREVISÃO DE PAGAMENTO vem das formas de pagamento do contrato do
+      // consignante (gerar-compromissos-proposta grava a etapa) — o processo não grava por cima.
+      const rows = etapas.filter(e => !(previsaoPelasFormas && e.etapa === 'PREVISÃO DE PAGAMENTO')).map(e => ({
         id: e.id,
         atendimento_id: atendimentoId,
         etapa: e.etapa,
@@ -579,16 +584,8 @@ const ProcessoDialog: React.FC<Props> = ({
         binInicialRef.current = !!binEtapa.concluida;
       }
 
-      // Intermediação Parte 1: ao gravar a PREVISÃO DE PAGAMENTO, gera o
-      // compromisso a pagar do consignante (vencimento = essa data). Best-effort.
-      if (showContratoConsignante) {
-        const previsao = etapas.find(e => e.etapa === 'PREVISÃO DE PAGAMENTO');
-        if (previsao?.data_conclusao) {
-          supabase.functions
-            .invoke('gerar-compromissos-proposta', { body: { acao: 'consignante', atendimento_id: atendimentoId } })
-            .then(({ error }) => { if (error) console.error('gerar-compromissos-proposta (consignante)', error); });
-        }
-      }
+      // O compromisso a pagar do consignante não nasce mais aqui (2026-12-09): é gerado e atualizado
+      // pelo contrato do consignante, a cada mudança nas formas de pagamento (ContratoConsignanteDialog).
 
       // Determine status
       let newStatus = 'em_aberto';
@@ -773,6 +770,7 @@ const ProcessoDialog: React.FC<Props> = ({
                   // Troca com várias motos: a NF de entrada só fica marcada
                   // quando não restar moto sem NF.
                   : (isNf ? !!nfeObj?.emitida && !(isNfTroca && trocaRestantes > 0) : false);
+              const previsaoSoLeitura = isPrevisaoPagamento && previsaoPelasFormas;
               const dataBloqueada = !isNf && !!e.data_conclusao && e.data_conclusao === datasSalvas[e.etapa];
               const dateFmt = isDateOnly ? 'dd/MM/yyyy' : 'dd/MM/yyyy HH:mm';
               return (
@@ -1099,6 +1097,14 @@ const ProcessoDialog: React.FC<Props> = ({
                       <CalendarIcon className="h-4 w-4 shrink-0" />
                       {nfeObj?.nfe?.data_emissao ? format(new Date(nfeObj.nfe.data_emissao), 'dd/MM/yyyy HH:mm', { locale: ptBR }) : '—'}
                     </span>
+                  ) : previsaoSoLeitura ? (
+                    <span
+                      className="flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap"
+                      title="Definida pela data das formas de pagamento do contrato do consignante"
+                    >
+                      <CalendarIcon className="h-4 w-4 shrink-0" />
+                      {e.data_conclusao ? format(new Date(e.data_conclusao), 'dd/MM/yyyy', { locale: ptBR }) : 'Pelas formas de pagamento'}
+                    </span>
                   ) : dataBloqueada ? (
                     <span
                       className="flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap"
@@ -1179,9 +1185,9 @@ const ProcessoDialog: React.FC<Props> = ({
                       se aplica) — mantém datas e botões alinhados na vertical. */}
                   <Button
                     variant="ghost" size="icon"
-                    className={`h-8 w-8 shrink-0 ${!isNf && e.data_conclusao ? '' : 'invisible'}`}
-                    tabIndex={!isNf && e.data_conclusao ? 0 : -1}
-                    onClick={() => { if (!isNf && e.data_conclusao) clearDate(e.etapa); }}
+                    className={`h-8 w-8 shrink-0 ${!isNf && !previsaoSoLeitura && e.data_conclusao ? '' : 'invisible'}`}
+                    tabIndex={!isNf && !previsaoSoLeitura && e.data_conclusao ? 0 : -1}
+                    onClick={() => { if (!isNf && !previsaoSoLeitura && e.data_conclusao) clearDate(e.etapa); }}
                   >
                     <X className="h-3.5 w-3.5" />
                   </Button>

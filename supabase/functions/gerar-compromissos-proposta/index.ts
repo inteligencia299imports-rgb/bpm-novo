@@ -794,23 +794,45 @@ async function acaoQuitacao(admin: any, avaliacaoId: string, callerId: string): 
   return { ...quitacao, repasse };
 }
 
-/** Repasse ao consignante (venda de moto consignada): a PAGAR, no vencimento da
- *  etapa PREVISÃO DE PAGAMENTO da Intermediação Parte 1. */
-async function acaoConsignante(admin: any, atendimentoId: string, callerId: string): Promise<Record<string, unknown>> {
-  const { data: prev } = await admin
-    .from('pos_venda_processos')
-    .select('data_conclusao')
-    .eq('atendimento_id', atendimentoId)
-    .eq('etapa', 'PREVISÃO DE PAGAMENTO')
-    .maybeSingle();
-  if (!prev?.data_conclusao) return { status: 'sem_previsao_pagamento' };
-  const vencimento = String(prev.data_conclusao).slice(0, 10);
-
+/** Repasse ao consignante (venda de moto consignada): a PAGAR.
+ *  Desde 2026-12-09 a PREVISÃO DE PAGAMENTO não é mais informada no processo (Intermediação Parte 2):
+ *  é a data das formas de pagamento do contrato do consignante (a última, se houver mais de uma).
+ *  Esta ação grava essa data na etapa e gera/atualiza o compromisso; cada mudança no compromisso
+ *  (parcelas, valores, vencimentos, formas) fica no histórico do SISFIN e do BPM. */
+async function acaoConsignante(admin: any, atendimentoId: string, callerId: string, callerName?: string | null): Promise<Record<string, unknown>> {
   const { data: cc } = await admin
     .from('contratos_consignante')
     .select('id, valor_repasse')
     .eq('atendimento_id', atendimentoId)
     .maybeSingle();
+
+  const { data: formas } = cc?.id
+    ? await admin
+        .from('formas_pagamento_contrato')
+        .select('tipo, forma_pagamento_id, valor_total, valor_entrada, valor_financiado, data_pagamento')
+        .eq('contrato_consignante_id', cc.id)
+        .order('created_at', { ascending: true })
+    : { data: [] };
+
+  const nomeCaller = callerName ?? await nomeUsuario(admin, callerId);
+  const datasFormas = ((formas as any[]) || [])
+    .map((f) => (typeof f.data_pagamento === 'string' ? f.data_pagamento.slice(0, 10) : ''))
+    .filter(Boolean)
+    .sort();
+  let vencimento = datasFormas[datasFormas.length - 1] ?? '';
+  if (vencimento) {
+    await sincronizarPrevisaoPagamento(admin, atendimentoId, vencimento, callerId, nomeCaller);
+  } else {
+    // Sem forma com data: vale a previsão já gravada (vendas anteriores a 2026-12-09).
+    const { data: prev } = await admin
+      .from('pos_venda_processos')
+      .select('data_conclusao')
+      .eq('atendimento_id', atendimentoId)
+      .eq('etapa', 'PREVISÃO DE PAGAMENTO')
+      .maybeSingle();
+    if (!prev?.data_conclusao) return { status: 'sem_previsao_pagamento' };
+    vencimento = String(prev.data_conclusao).slice(0, 10);
+  }
 
   const { data: est } = await admin
     .from('estoque_motos')
@@ -843,13 +865,6 @@ async function acaoConsignante(admin: any, atendimentoId: string, callerId: stri
   // Repasse: segue as formas de pagamento lançadas no contrato de intermediação
   // (cada uma na sua data; sem data = vencimento da PREVISÃO DE PAGAMENTO). O que
   // não estiver coberto por elas fica numa parcela Pix no vencimento da previsão.
-  const { data: formas } = cc?.id
-    ? await admin
-        .from('formas_pagamento_contrato')
-        .select('tipo, forma_pagamento_id, valor_total, valor_entrada, valor_financiado, data_pagamento')
-        .eq('contrato_consignante_id', cc.id)
-        .order('created_at', { ascending: true })
-    : { data: [] };
   const itens: { valor: number; forma_pagamento_id: string; data_vencimento: string; observacoes?: string }[] = [];
   // Quitação: compromisso separado, no nome do banco (sincronizarCompromissoQuitacao).
   // Sem banco informado ainda, fica como parcela aqui (regra antiga) para não sumir.
@@ -900,6 +915,7 @@ async function acaoConsignante(admin: any, atendimentoId: string, callerId: stri
   const empresaId = saleAt?.empresa_id;
   if (!empresaId) return { status: 'sem_empresa' };
 
+  const antes = await retratoRepasse(admin, atendimentoId);
   const resultado = await upsertCompromisso(admin, {
     origem: 'consignante',
     linkField: 'atendimento_id',
@@ -914,9 +930,151 @@ async function acaoConsignante(admin: any, atendimentoId: string, callerId: stri
     parcelas,
     callerId,
   });
+  await registrarHistoricoRepasse(admin, atendimentoId, antes, await retratoRepasse(admin, atendimentoId), callerId, nomeCaller);
 
   const quitacaoBanco = est?.avaliacao_id ? await sincronizarCompromissoQuitacao(admin, est.avaliacao_id, callerId) : null;
   return { ...resultado, quitacao: quitacaoBanco };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Previsão de pagamento e histórico do repasse ao consignante (2026-12-09)
+// ---------------------------------------------------------------------------------------------
+
+const ETAPA_PREVISAO = 'PREVISÃO DE PAGAMENTO';
+const dataBR = (d: string | null | undefined) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—');
+const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** Nome exibido no histórico (padrão do sistema: user_roles.nome do BPM). */
+async function nomeUsuario(admin: any, userId: string): Promise<string | null> {
+  const { data } = await admin
+    .from('user_roles')
+    .select('nome')
+    .eq('user_id', userId)
+    .eq('projeto_id', BPM_PROJETO_ID)
+    .maybeSingle();
+  return (data?.nome as string | undefined) || null;
+}
+
+/** Grava na etapa PREVISÃO DE PAGAMENTO (pós-venda da Parte 2) a data das formas de pagamento. */
+async function sincronizarPrevisaoPagamento(admin: any, atendimentoId: string, venc: string, callerId: string, callerName: string | null) {
+  const { data: et } = await admin
+    .from('pos_venda_processos')
+    .select('id, concluida, data_conclusao')
+    .eq('atendimento_id', atendimentoId)
+    .eq('etapa', ETAPA_PREVISAO)
+    .maybeSingle();
+  const anterior = et?.data_conclusao ? String(et.data_conclusao).slice(0, 10) : null;
+  if (et?.concluida && anterior === venc) return;
+  // Meio-dia UTC: a data não muda de dia em nenhum fuso do Brasil.
+  const dataConclusao = `${venc}T12:00:00+00:00`;
+  const { error } = et?.id
+    ? await admin.from('pos_venda_processos').update({ concluida: true, data_conclusao: dataConclusao }).eq('id', et.id)
+    : await admin.from('pos_venda_processos').insert({ atendimento_id: atendimentoId, etapa: ETAPA_PREVISAO, concluida: true, data_conclusao: dataConclusao });
+  if (error) { console.error('previsão de pagamento', error); return; }
+  await admin.from('status_history').insert({
+    entity_type: 'pos_venda',
+    entity_id: atendimentoId,
+    status: anterior ? `Data da etapa alterada: ${ETAPA_PREVISAO}` : `Etapa concluída: ${ETAPA_PREVISAO}`,
+    observacoes: anterior
+      ? `De ${dataBR(anterior)} para ${dataBR(venc)} (data das formas de pagamento do contrato do consignante)`
+      : `${dataBR(venc)} (data das formas de pagamento do contrato do consignante)`,
+    changed_by: callerId,
+    changed_by_name: callerName,
+  });
+}
+
+type ParcelaRetrato = { numero: number; valor: number; vencimento: string; forma: string; status: string };
+type RetratoRepasse = { id: string; numero: string | null; parcelas: ParcelaRetrato[] } | null;
+
+/** Compromisso do repasse como está agora (para comparar antes × depois). */
+async function retratoRepasse(admin: any, atendimentoId: string): Promise<RetratoRepasse> {
+  const { data: c } = await admin
+    .from('compromissos')
+    .select('id, numero_compromisso')
+    .eq('atendimento_id', atendimentoId)
+    .eq('origem', 'consignante')
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!c?.id) return null;
+  const { data: ps } = await admin
+    .from('compromissos_parcelas')
+    .select('numero_parcela, valor, data_vencimento, status_pagamento, forma:forma_pagamento_id(nome)')
+    .eq('compromisso_id', c.id)
+    .order('numero_parcela', { ascending: true });
+  return {
+    id: c.id,
+    numero: c.numero_compromisso ?? null,
+    parcelas: ((ps as any[]) || []).map((p) => ({
+      numero: Number(p.numero_parcela),
+      valor: Math.round(nz(p.valor) * 100) / 100,
+      vencimento: String(p.data_vencimento ?? '').slice(0, 10),
+      forma: nomeCat(p.forma) || '—',
+      status: String(p.status_pagamento ?? ''),
+    })),
+  };
+}
+
+const descParcela = (p: ParcelaRetrato) => `${brl(p.valor)} em ${dataBR(p.vencimento)} (${p.forma})`;
+
+/** O que mudou no compromisso, em frases ("Parcela 1: vencimento 09/12/2026 → 12/12/2026"). */
+function mudancasRepasse(antes: NonNullable<RetratoRepasse>, depois: NonNullable<RetratoRepasse>): string[] {
+  const linhas: string[] = [];
+  const numeros = [...new Set([...antes.parcelas, ...depois.parcelas].map((p) => p.numero))].sort((a, b) => a - b);
+  for (const n of numeros) {
+    const a = antes.parcelas.find((p) => p.numero === n);
+    const d = depois.parcelas.find((p) => p.numero === n);
+    if (!a && d) { linhas.push(`Parcela ${n} incluída: ${descParcela(d)}`); continue; }
+    if (a && !d) { linhas.push(`Parcela ${n} removida: ${descParcela(a)}`); continue; }
+    if (!a || !d) continue;
+    const partes: string[] = [];
+    if (Math.abs(a.valor - d.valor) > 0.005) partes.push(`valor ${brl(a.valor)} → ${brl(d.valor)}`);
+    if (a.vencimento !== d.vencimento) partes.push(`vencimento ${dataBR(a.vencimento)} → ${dataBR(d.vencimento)}`);
+    if (a.forma !== d.forma) partes.push(`forma ${a.forma} → ${d.forma}`);
+    if (partes.length) linhas.push(`Parcela ${n}: ${partes.join(', ')}`);
+  }
+  const total = (r: NonNullable<RetratoRepasse>) => r.parcelas.reduce((s, p) => s + p.valor, 0);
+  if (linhas.length && Math.abs(total(antes) - total(depois)) > 0.005) linhas.push(`Total ${brl(total(antes))} → ${brl(total(depois))}`);
+  return linhas;
+}
+
+/** Histórico da geração/alteração do compromisso: no SISFIN (compromisso) e no BPM (venda). */
+async function registrarHistoricoRepasse(
+  admin: any, atendimentoId: string, antes: RetratoRepasse, depois: RetratoRepasse, callerId: string, callerName: string | null,
+) {
+  if (!depois) return;
+  let sisfin: { status: string; observacoes: string };
+  let bpm: string;
+  if (!antes) {
+    const lista = depois.parcelas.map((p) => `Parcela ${p.numero}: ${descParcela(p)}`).join('; ');
+    sisfin = { status: 'criado', observacoes: `COMPROMISSO GERADO PELO BPM (repasse ao consignante) — ${lista}` };
+    bpm = `COMPROMISSO DO REPASSE GERADO${depois.numero ? ` (${depois.numero})` : ''}`;
+  } else {
+    const linhas = mudancasRepasse(antes, depois);
+    if (!linhas.length) return;
+    sisfin = { status: 'editado', observacoes: `COMPROMISSO EDITADO PELO BPM — ${linhas.join('; ')}` };
+    bpm = `COMPROMISSO DO REPASSE ATUALIZADO${depois.numero ? ` (${depois.numero})` : ''}`;
+  }
+  const [r1, r2] = await Promise.all([
+    admin.from('status_history_compromissos').insert({
+      entity_id: depois.id,
+      entity_type: 'compromissos',
+      status: sisfin.status,
+      changed_by: callerId,
+      observacoes: sisfin.observacoes,
+    }),
+    admin.from('status_history').insert({
+      entity_type: 'contrato_consignante',
+      entity_id: atendimentoId,
+      status: bpm,
+      observacoes: sisfin.observacoes.replace(/^COMPROMISSO (GERADO|EDITADO) PELO BPM( \(repasse ao consignante\))? — /, ''),
+      changed_by: callerId,
+      changed_by_name: callerName,
+    }),
+  ]);
+  if (r1.error) console.error('histórico SISFIN do repasse', r1.error);
+  if (r2.error) console.error('histórico BPM do repasse', r2.error);
 }
 
 Deno.serve(async (req) => {
@@ -940,7 +1098,7 @@ Deno.serve(async (req) => {
 
   const { data: roleData } = await admin
     .from('user_roles')
-    .select('app_role')
+    .select('app_role, nome')
     .eq('user_id', caller.id)
     .eq('projeto_id', BPM_PROJETO_ID)
     .eq('ativo', true)
@@ -981,7 +1139,7 @@ Deno.serve(async (req) => {
     }
     if (acao === 'consignante') {
       if (!atendimentoId) return jsonResponse({ error: 'atendimento_id é obrigatório' }, 400);
-      return jsonResponse({ ok: true, consignante: await acaoConsignante(admin, atendimentoId, caller.id) }, 200);
+      return jsonResponse({ ok: true, consignante: await acaoConsignante(admin, atendimentoId, caller.id, (roleData as any).nome ?? null) }, 200);
     }
     if (acao === 'quitacao') {
       if (!avaliacaoId) return jsonResponse({ error: 'avaliacao_id é obrigatório' }, 400);

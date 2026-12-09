@@ -511,9 +511,31 @@ const ContratoConsignanteDialog: React.FC<Props> = ({ open, onOpenChange, atendi
     return id;
   };
 
+  // Compromisso a pagar do consignante (SISFIN) acompanha o contrato: a data das formas de pagamento é a
+  // PREVISÃO DE PAGAMENTO, e valores/formas/datas alterados atualizam o compromisso (com histórico no SISFIN e
+  // no BPM, gravado pela função). Uma chamada por vez, para não gerar dois compromissos.
+  const filaCompromisso = useRef<Promise<void>>(Promise.resolve());
+  const sincronizarCompromisso = () => {
+    filaCompromisso.current = filaCompromisso.current.then(async () => {
+      const { data, error } = await supabase.functions.invoke('gerar-compromissos-proposta', {
+        body: { acao: 'consignante', atendimento_id: atendimentoId },
+      });
+      if (error) {
+        console.error('gerar-compromissos-proposta (consignante)', error);
+        toast.error('Não foi possível atualizar o compromisso do repasse no SISFIN.');
+        return;
+      }
+      const st = (data as any)?.consignante?.status;
+      if (st === 'criado') toast.success('Compromisso do repasse gerado no SISFIN.');
+      else if (st === 'travado_nfe' || st === 'cancelado') toast.warning('O compromisso do repasse no SISFIN não pode mais ser alterado (' + (st === 'cancelado' ? 'cancelado' : 'já tem NF-e') + ').');
+    });
+    return filaCompromisso.current;
+  };
+
   const handleSave = async () => {
     const id = await saveContrato();
     if (id) {
+      await sincronizarCompromisso();
       toast.success('Contrato salvo com sucesso!');
       onSaved?.();
       onOpenChange(false);
@@ -618,6 +640,7 @@ const ContratoConsignanteDialog: React.FC<Props> = ({ open, onOpenChange, atendi
       setBaseline(consignanteSnapshot());
       setClienteTocado(false);
       setFormasTocadas(false);
+      await sincronizarCompromisso();
       onSaved?.();
       toast.success('Contrato gerado com sucesso!');
       // Volta para a tela de detalhes.
@@ -982,7 +1005,7 @@ const ContratoConsignanteDialog: React.FC<Props> = ({ open, onOpenChange, atendi
                 garantirContrato={saveContrato}
                 valorTotal={Math.max(repasseNum, 0)}
                 soLeitura={false}
-                onAlterado={() => setFormasTocadas(true)}
+                onAlterado={() => { setFormasTocadas(true); sincronizarCompromisso(); }}
               />
 
               {/* Card: Observações */}
