@@ -204,10 +204,12 @@ const TransferenciaEstoqueDialog: React.FC<Props> = ({ open, onOpenChange, estoq
   // Seminova: POA/FLN (Ducati) + MMATOS/FAG (raiz de CNPJ diferente — CFOP
   // 5949/1949 mesmo estado ou 6912/2912 interestadual, resolvido
   // automaticamente no backend; cadastro fiscal da MMATOS 1949 feito em
-  // 2026-09-30). 0km já incluía a FAG (Ducati BSB) antes.
+  // 2026-09-30). 0km já incluía a FAG (Ducati BSB) antes. Aventura entra em
+  // 2026-12-10 (pedido do usuário): aparece como FAG - Aventura e
+  // MMATOS - Aventura, uma opção por linha de loja_empresas.
   const lojasPermitidas = eh0km
     ? ['Ducati FLN', 'Ducati POA', 'Ducati BSB']
-    : ['299f', '299p', '299i', '299s', 'Ducati BSB'];
+    : ['299f', '299p', '299i', '299s', 'Aventura', 'Ducati BSB'];
 
   const carregarRenaveInfo = React.useCallback(() => {
     if (!eh0km || !entityId) return;
