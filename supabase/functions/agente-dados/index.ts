@@ -1,13 +1,15 @@
 // deno-lint-ignore-file no-explicit-any
 // Webhook do agente de dados (WhatsApp do número do Cérebro, via uazapi).
 // Só responde aos números autorizados (agente_dados_usuarios). Só consulta: ver agente.ts e a
-// migration 20261124170000_agente_dados.sql (papel somente leitura no banco).
+// migration 20261124170000_agente_dados.sql (papel somente leitura no banco). Única gravação: extrato OFX
+// enviado pelo usuário, importado na Conciliação do SISFIN com a permissão dele (ver ofx.ts).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type Anthropic from 'npm:@anthropic-ai/sdk@^0.121.0';
 import { conversaCom, baixarMidia, transcrever, base64 } from './whatsapp.ts';
 import { rodarAgente, PRECO_AUDIO_SEG } from './agente.ts';
 import { verificarAlertas } from './alertas.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1';
+import { ehOfx, parseOfx, resumoOfx, textoOfx } from './ofx.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -127,7 +129,21 @@ Deno.serve(async (req) => {
         const nomeArq = String(conteudo.fileName ?? conteudo.title ?? 'documento');
         pergunta = `[documento: ${nomeArq}] ${textoMsg}`;
         if (bytes.length > MAX_ARQUIVO_BYTES) { await conversa.texto('O documento é grande demais para análise (limite de 10 MB).'); await descartar(); return; }
-        if (/pdf/i.test(mimetype) || /\.pdf$/i.test(nomeArq)) {
+        if (ehOfx(nomeArq, mimetype, bytes)) {
+          // Extrato OFX: o arquivo fica guardado (agente_dados_ofx) e o modelo recebe só o resumo e o id, para
+          // importar com a ferramenta importar_ofx (os lançamentos podem ser milhares).
+          const texto = textoOfx(bytes);
+          let resumo;
+          try { resumo = resumoOfx(parseOfx(texto)); } catch {
+            await conversa.texto('Não consegui ler esse arquivo OFX. Poderia exportar o extrato de novo no internet banking e reenviar?');
+            await descartar(); return;
+          }
+          const { data: arq, error: erroArq } = await db.from('agente_dados_ofx')
+            .insert({ chave_telefone: chave, nome_arquivo: nomeArq.slice(0, 200), conteudo: texto }).select('id').single();
+          if (erroArq || !arq) throw new Error(`agente_dados_ofx: ${erroArq?.message ?? 'sem id'}`);
+          pergunta = `[extrato OFX id=${arq.id}: ${nomeArq}] ${textoMsg}`; // no histórico: dá para importar numa mensagem seguinte
+          entrada.push({ type: 'text', text: `<arquivo_ofx id="${arq.id}" nome="${nomeArq.replace(/"/g, '')}">\n${JSON.stringify(resumo)}\n</arquivo_ofx>` });
+        } else if (/pdf/i.test(mimetype) || /\.pdf$/i.test(nomeArq)) {
           // 1º: texto do próprio PDF (sem IA). Só se não houver texto (escaneado), vai como documento para a IA.
           let textoPdf = '';
           try {
@@ -143,7 +159,7 @@ Deno.serve(async (req) => {
         } else if (/text|csv/i.test(mimetype)) {
           entrada.push({ type: 'text', text: `<documento nome="${nomeArq.replace(/"/g, '')}">\n${new TextDecoder().decode(bytes).slice(0, 60_000)}\n</documento>` });
         } else {
-          await conversa.texto('No momento consigo analisar documentos em PDF, imagens e textos. Poderia enviar nesse formato?');
+          await conversa.texto('No momento consigo analisar documentos em PDF, imagens, textos e extratos OFX. Poderia enviar nesse formato?');
           await descartar(); return;
         }
         entrada.push({ type: 'text', text: textoMsg ? textoMsg.slice(0, MAX_TEXTO_ENTRADA) : '(documento enviado sem pergunta)' });
@@ -206,6 +222,7 @@ Deno.serve(async (req) => {
       const r = await rodarAgente({
         db, conversa, nome: usuario.nome, rh: !!usuario.rh, chave, historico, entrada,
         sistemas: usuario.sistemas ?? null, hcmSoDepartamentos: !!usuario.hcm_so_departamentos, perfil: usuario.perfil ?? null,
+        userRolesId: usuario.user_roles_id ?? null,
       });
 
       await db.from('agente_dados_mensagens').insert([

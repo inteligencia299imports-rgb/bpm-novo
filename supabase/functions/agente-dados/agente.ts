@@ -1,6 +1,8 @@
 // deno-lint-ignore-file no-explicit-any
 // Loop do agente de dados: Claude + ferramentas SÓ de leitura (consultas passam pela função
 // agente_consultar do banco: papel somente leitura, sem tokens/senhas, salários só com RH).
+// Exceção: importar_ofx grava o extrato OFX enviado pelo usuário na Conciliação do SISFIN, conferindo a
+// permissão dele no SISFIN (ver ofx.ts).
 import Anthropic from 'npm:@anthropic-ai/sdk@^0.121.0';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { INSTRUCOES, contextoUsuario } from './prompt.ts';
@@ -11,6 +13,7 @@ import { gerarManual, nomeManual, type ManualSpec } from './manual.ts';
 import { gerarFolhasPonto } from './folha_ponto_gerar.ts';
 import { montarSvg, type GraficoSpec } from './grafico.ts';
 import { svgParaPng } from './grafico_png.ts';
+import { importarOfx } from './ofx.ts';
 
 const MODELO = Deno.env.get('AGENTE_MODELO') ?? 'claude-opus-5-5';
 const MAX_VOLTAS = 20; // chamadas ao modelo por pergunta (a última é sempre a resposta, sem ferramentas)
@@ -26,6 +29,16 @@ const PRECO = { entrada: 4 / 1e6, saida: 20 / 1e6, cacheLeitura: 0.2 / 1e6, cach
 export const PRECO_AUDIO_SEG = 0.003 / 60;
 
 const ferramentas: Anthropic.Tool[] = [
+  {
+    name: 'importar_ofx',
+    description:
+      'Importa um extrato bancário OFX enviado pelo usuário (bloco <arquivo_ofx id="...">) na Conciliação bancária do SISFIN. A conta bancária é identificada pelo próprio arquivo. Só acrescenta lançamentos que ainda não existem: nunca duplica nem desfaz conciliações. A permissão do usuário no SISFIN é conferida pela ferramenta. Devolve a conta, o período e quantos lançamentos entraram.',
+    input_schema: {
+      type: 'object',
+      properties: { arquivo_id: { type: 'integer', description: 'O id do bloco <arquivo_ofx>.' } },
+      required: ['arquivo_id'],
+    },
+  },
   {
     name: 'consultar_banco',
     description:
@@ -279,6 +292,8 @@ export async function rodarAgente(opts: {
   hcmSoDepartamentos: boolean;
   /** Perfil de acesso (ex.: "vendedor": sem custos, valor de compra e avaliação). */
   perfil?: string | null;
+  /** Login vinculado ao número (user_roles.id): permissão no SISFIN para importar OFX. */
+  userRolesId?: string | null;
   historico: Anthropic.MessageParam[];
   entrada: Anthropic.ContentBlockParam[];
 }): Promise<ResultadoAgente> {
@@ -340,7 +355,16 @@ export async function rodarAgente(opts: {
       const inp = (bloco.input ?? {}) as any;
       const t0 = Date.now();
       try {
-        if (bloco.name === 'consultar_banco') {
+        if (bloco.name === 'importar_ofx') {
+          try {
+            const res = await importarOfx(db, { arquivoId: Number(inp.arquivo_id), chave, userRolesId: opts.userRolesId ?? null });
+            r.consultas.push({ objetivo: 'importar OFX', sql: `importar_ofx ${inp.arquivo_id}`, linhas: res.novos, ms: Date.now() - t0 });
+            resultados.push({ type: 'tool_result', tool_use_id: bloco.id, content: JSON.stringify(res) });
+          } catch (e) {
+            r.consultas.push({ objetivo: 'importar OFX', sql: `importar_ofx ${inp.arquivo_id}`, erro: String(e).slice(0, 300), ms: Date.now() - t0 });
+            resultados.push({ type: 'tool_result', tool_use_id: bloco.id, is_error: true, content: `Não importado: ${String((e as Error).message ?? e).slice(0, 400)}` });
+          }
+        } else if (bloco.name === 'consultar_banco') {
           const sql = String(inp.sql ?? '');
           try {
             const linhas = await consultar(db, sql, rh, chave);
