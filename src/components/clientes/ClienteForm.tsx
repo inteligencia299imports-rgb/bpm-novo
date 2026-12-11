@@ -1126,7 +1126,11 @@ export function ClienteForm({
               <Label>CNAE principal</Label>
               <Input value={form.cnae_principal} onChange={(e) => set("cnae_principal")(e.target.value)} />
             </div>
-            <div className={`space-y-1.5 ${isJuridica && form.regime_tributario !== "mei" ? "opacity-60" : ""}`}>
+            {/* Editável em toda PJ: a consulta da IE (ou o CNAE) só sugere, o usuário confere e
+                pode mudar (decisão 2026-10-21). A trava "PJ não-MEI" era do tempo em que toda PJ
+                era forçada como contribuinte e ficou esquecida (achado 2026-12-11: locadora com IE
+                saía "Não" sem como corrigir). */}
+            <div className="space-y-1.5">
               <Label className="block">Contribuinte de ICMS <span className="text-red-500">*</span></Label>
               <ToggleGroup
                 type="single"
@@ -1134,10 +1138,9 @@ export function ClienteForm({
                 onValueChange={(v) => v && set("contribuinte_icms")(v === "sim")}
                 variant="outline"
                 className="w-max"
-                disabled={isJuridica && form.regime_tributario !== "mei"}
               >
-                <ToggleGroupItem value="sim" disabled={isJuridica && form.regime_tributario !== "mei"}>Sim</ToggleGroupItem>
-                <ToggleGroupItem value="nao" disabled={isJuridica && form.regime_tributario !== "mei"}>Não</ToggleGroupItem>
+                <ToggleGroupItem value="sim">Sim</ToggleGroupItem>
+                <ToggleGroupItem value="nao">Não</ToggleGroupItem>
               </ToggleGroup>
             </div>
           </div>
